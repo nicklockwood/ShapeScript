@@ -52,6 +52,8 @@ public extension Light {
 public struct ExtrudeOptions: Hashable, Sendable, Codable {
     public var along: [Path]
     public var twist: Angle
+    public private(set) var taper: Vector?
+    private var straightTaperDepth: Double?
     public var align: Path.Alignment
     public var miterLimit: MiterLimit
 
@@ -62,9 +64,10 @@ public struct ExtrudeOptions: Hashable, Sendable, Codable {
         miterLimit: nil
     )
 
-    init(along: [Path], twist: Angle, align: Path.Alignment?, miterLimit: MiterLimit?) {
+    init(along: [Path], twist: Angle, taper: Vector? = nil, align: Path.Alignment?, miterLimit: MiterLimit?) {
         self.along = along
         self.twist = twist
+        self.taper = taper
         self.align = (along.isEmpty ? nil : align) ?? .default
         self.miterLimit = miterLimit ?? .infinity
     }
@@ -73,6 +76,7 @@ public struct ExtrudeOptions: Hashable, Sendable, Codable {
         depth: Double = 1,
         normal: Vector = .unitZ,
         twist: Angle = .zero,
+        taper: Vector? = nil,
         sections: Int? = nil,
         detail: Int = 16,
         align: Path.Alignment = .default
@@ -83,9 +87,15 @@ public struct ExtrudeOptions: Hashable, Sendable, Codable {
             let sections = max(1, sections)
             along = Path((0 ... sections).map { .point(vector * (2 * Double($0) / Double(sections) - 1)) })
         } else {
-            along = Path.line(-vector, vector).withDetail(detail, forTwist: twist)
+            along = Path.line(-vector, vector).withDetail(detail, forTwist: taper == nil ? twist : abs(twist))
         }
-        self.init(along: [along], twist: twist, align: align, miterLimit: nil)
+        self.init(along: [along], twist: twist, taper: taper, align: align, miterLimit: nil)
+        self.straightTaperDepth = taper.map { _ in depth }
+    }
+
+    var taperedExtrusion: (depth: Double, taper: Vector, sections: Int)? {
+        guard let taper, let straightTaperDepth, let guide = along.first else { return nil }
+        return (straightTaperDepth, taper, max(1, guide.points.count - 1))
     }
 }
 
@@ -349,11 +359,22 @@ extension GeometryType {
                 vertices += points.translated(by: offset) + points.translated(by: -offset)
             }
         case let .extrude(paths, options):
+            if let extrusion = options.taperedExtrusion {
+                return paths.flatMap {
+                    $0.extrusionContours(
+                        depth: extrusion.depth,
+                        twist: options.twist,
+                        taper: extrusion.taper,
+                        sections: extrusion.sections
+                    ).flatMap(\.pointPositions)
+                }
+            }
             return paths.flatMap { path in
                 options.along.flatMap { along in
                     path.extrusionContours(
                         along: along,
                         twist: options.twist,
+                        taper: options.taper ?? .one,
                         align: options.align,
                         miterLimit: options.miterLimit
                     ).flatMap(\.pointPositions)

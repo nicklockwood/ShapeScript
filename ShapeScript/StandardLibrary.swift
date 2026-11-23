@@ -220,34 +220,48 @@ extension Symbols {
         "extrude": .block(.init(_merge(.builder, miterLimit), [
             "along": .list(.path),
             "twist": .finite(.halfturns),
+            "taper": .size,
             "axisAligned": .boolean,
         ], .path, .list(.mesh))) { context in
             let twist = try context.value(for: "twist")?.angleValue ?? .zero
+            let size = context.value(for: "taper")?.value as? Vector ?? .one
+            guard size.x.isFinite, size.x >= 0, size.y.isFinite, size.y >= 0 else {
+                throw RuntimeErrorType.custom("Extrusion taper must use finite, nonnegative scale factors")
+            }
+            let taper = Vector(size.x, size.y, 1)
             let align: Path.Alignment = context.value(for: "axisAligned").map {
                 $0.boolValue ? .axis : .tangent
             } ?? .default
-            if let along = context.value(for: "along")?.tupleValue as? [Path] {
-                // shapes follow a common path
-                // Sweeps require explicit profiles and cannot retain native CSG primitives.
-                return .mesh(Geometry(type: .extrude(context.paths, .init(
-                    along: along.map { $0.withDetail(context.state.detail, forTwist: twist) },
-                    twist: twist,
-                    align: align,
-                    miterLimit: context.state.miterLimit
-                )), in: context, children: []))
-            }
-            if twist == .zero {
+            let along = context.value(for: "along")?.tupleValue as? [Path]
+            if along == nil, twist == .zero, taper == .one {
                 // Fast path - can reuse meshes (good for text)
                 return .mesh(Geometry(
                     type: .extrude(context.rawPaths, .default),
                     in: context
                 ))
             }
+            let paths = context.paths
+            if taper != .one, !paths.allSatisfy(\.isPlanar) {
+                throw RuntimeErrorType.custom("Extrusion taper requires planar profiles")
+            }
+            if let along {
+                // shapes follow a common path
+                // Sweeps require explicit profiles and cannot retain native CSG primitives.
+                return .mesh(Geometry(type: .extrude(paths, .init(
+                    along: along
+                        .map { $0.withDetail(context.state.detail, forTwist: taper == .one ? twist : abs(twist)) },
+                    twist: twist,
+                    taper: taper == .one ? nil : taper,
+                    align: align,
+                    miterLimit: context.state.miterLimit
+                )), in: context, children: []))
+            }
             // Slow path, each calculated separately, no reuse
-            return .tuple(context.paths.map {
+            return .tuple(paths.map {
                 .mesh(Geometry(type: .extrude([$0], .init(
                     normal: $0.faceNormal,
                     twist: twist,
+                    taper: taper == .one ? nil : taper,
                     detail: context.state.detail,
                     align: align
                 )), in: context, children: []))

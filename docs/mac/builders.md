@@ -172,6 +172,19 @@ Use `miterLimit infinity` to clear the miter limit again.
 
 `miterLimit` applies along a jointed path, so it has no effect on a simple straight extrusion along the Z axis or an ordinary lathe. You can set it inside an `extrude` block, as above, or set it at the root level and inherit it into later extrusions. The British spelling `mitreLimit` is also accepted.
 
+Use `taper` to scale the profile at the end of an extrusion. You can pass a single scale or set the X and Y scales separately.
+
+```swift
+extrude {
+    circle
+    taper 0.25 0.75
+}
+```
+
+![Extrusion taper](../images/extrusion-taper.png)
+
+A scale of `1` keeps the original size along that axis, and `0` collapses it. You can combine `taper` with `twist` and `along`. The scale changes in proportion to the distance along the path. On a closed path, the extrusion joins the two profiles at the seam.
+
 ## Lathe
 
 The `lathe` command creates a 3D shape from a 2D path by revolving it around the Y axis.

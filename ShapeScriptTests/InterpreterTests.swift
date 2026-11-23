@@ -2938,6 +2938,92 @@ final class InterpreterTests: XCTestCase {
         XCTAssertEqual(options.miterLimit, 1)
     }
 
+    func testExtrudeTaperUsesUniformScale() throws {
+        let scene = try evaluate(parse("""
+        extrude {
+            square { size 2 }
+            taper 0.5
+        }
+        """), delegate: nil)
+        let geometry = try XCTUnwrap(scene.children.first)
+        guard case let .extrude(_, options) = geometry.type else {
+            return XCTFail("Expected extrusion")
+        }
+        XCTAssertEqual(options.taper, [0.5, 0.5, 1])
+        let encoded = try JSONEncoder().encode(options)
+        XCTAssertEqual(try JSONDecoder().decode(ExtrudeOptions.self, from: encoded), options)
+        XCTAssertNil(geometry.cachedMesh)
+        XCTAssertTrue(scene.build { false })
+        let mesh = scene.geometry.merged()
+        XCTAssertTrue(mesh.isWatertight)
+        XCTAssertEqual(mesh.signedVolume, 7 / 3, accuracy: 1e-8)
+        XCTAssertEqual(geometry.exactBounds(with: .identity), mesh.bounds)
+    }
+
+    func testExtrudeTaperCombinesWithTwist() throws {
+        let scene = try evaluate(parse("""
+        extrude {
+            square { size 2 }
+            twist 0.5
+            taper 0 0.75
+        }
+        """), delegate: nil)
+        let geometry = try XCTUnwrap(scene.children.first)
+        let transform = Transform(rotation: .roll(.degrees(30)))
+        let bounds = geometry.exactBounds(with: transform)
+        XCTAssertTrue(scene.build { false })
+        let mesh = scene.geometry.merged()
+        XCTAssertTrue(mesh.isWatertight)
+        let top = mesh.polygons.flatMap(\.vertices).map(\.position).filter { $0.z == 0.5 }
+        XCTAssertEqual(Bounds(top).size, [0, 1.5, 0])
+        XCTAssertTrue(bounds.isApproximatelyEqual(to: mesh.transformed(by: transform).bounds))
+    }
+
+    func testExtrudeTaperRejectsNegativeScale() throws {
+        let program = try parse("extrude { square\n taper -0.5 }")
+        XCTAssertThrowsError(try evaluate(program, delegate: nil)) {
+            XCTAssertEqual(($0 as? RuntimeError)?.message, "Extrusion taper must use finite, nonnegative scale factors")
+        }
+    }
+
+    func testExtrudeTaperAlongClosedPath() throws {
+        let scene = try evaluate(parse("""
+        extrude {
+            square { size 0.1 }
+            along circle { size 4 }
+            taper 0.5
+        }
+        """), delegate: nil)
+        XCTAssertTrue(scene.build { false })
+        let mesh = scene.geometry.merged()
+        XCTAssertFalse(mesh.isEmpty)
+        XCTAssertTrue(mesh.isWatertight)
+        XCTAssertGreaterThan(mesh.signedVolume, 0)
+    }
+
+    func testExtrudeTaperAlongBentPath() throws {
+        let scene = try evaluate(parse("""
+        extrude {
+            square { size 0.2 }
+            taper 0.5 0.75
+            twist 0.25
+            along path {
+                point 0 0
+                point 2 0
+                point 2 4
+            }
+        }
+        """), delegate: nil)
+        let geometry = try XCTUnwrap(scene.children.first)
+        let bounds = geometry.exactBounds(with: .identity)
+        XCTAssertTrue(scene.build { false })
+        let mesh = scene.geometry.merged()
+        XCTAssertTrue(mesh.isWatertight)
+        XCTAssertTrue(bounds.isApproximatelyEqual(to: mesh.bounds))
+        let end = try XCTUnwrap(mesh.polygons.first { $0.vertices.allSatisfy { $0.position.y == 4 } })
+        XCTAssertEqual(end.area, 0.015, accuracy: 1e-8)
+    }
+
     func testInvokeExtrudeWithMitreLimit() throws {
         let program = """
         extrude {

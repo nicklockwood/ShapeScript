@@ -1057,6 +1057,7 @@ public extension Geometry {
                 path.translated(by: offset / 2),
             ]))
         case let .extrude(paths, options) where paths.count == 1 && options.along.count == 1:
+            if options.taper != nil { return insetMesh() }
             let path = paths[0].inset(by: distance, isCancelled: isCancelled)
             guard !path.isEmpty, let along = options.along[0].trimmingEnds(by: distance) else {
                 return copy(type: .mesh(.empty))
@@ -2217,14 +2218,22 @@ private extension Geometry {
         case let .extrude(paths, options) where paths.count == 1 && options.along.isEmpty:
             cachedMesh = .extrude(paths[0], isCancelled: isCancelled)
         case let .extrude(paths, options) where paths.count == 1 && options.along.count == 1:
-            cachedMesh = .extrude(
-                paths[0].materialToVertexColors(material: material),
-                along: options.along[0].materialToVertexColors(material: material).predividedBy(material),
-                twist: options.twist,
-                align: options.align,
-                miterLimit: options.miterLimit,
-                isCancelled: isCancelled
-            ).vertexColorsToMaterial(material: material).replacing(material, with: nil)
+            if let extrusion = options.taperedExtrusion {
+                cachedMesh = .extrude(
+                    paths[0], depth: extrusion.depth, twist: options.twist, taper: extrusion.taper,
+                    sections: extrusion.sections, isCancelled: isCancelled
+                )
+            } else {
+                cachedMesh = .extrude(
+                    paths[0].materialToVertexColors(material: material),
+                    along: options.along[0].materialToVertexColors(material: material).predividedBy(material),
+                    twist: options.twist,
+                    taper: options.taper ?? .one,
+                    align: options.align,
+                    miterLimit: options.miterLimit,
+                    isCancelled: isCancelled
+                ).vertexColorsToMaterial(material: material).replacing(material, with: nil)
+            }
         case let .lathe(paths, options) where paths.count == 1 && options.along.isEmpty:
             cachedMesh = .lathe(
                 paths[0], sweep: options.sweep, slices: options.segments, isCancelled: isCancelled
