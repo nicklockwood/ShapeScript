@@ -2245,6 +2245,57 @@ final class GeometryTests: XCTestCase {
         }
     }
 
+    func testLatheSweepUsesHalfTurnsAndMatchesMeshBounds() throws {
+        let profile = Path.square().translated(by: [-2, 0, 0])
+        let transform = Transform(scale: [-2, 3, 0.5], rotation: .roll(.pi / 5), translation: [1, 2, 3])
+        for (halfturns, sweep, slices) in [(0.5, Angle.halfPi, 1), (-0.75, -.pi * 0.75, 2), (0, .zero, 0)] {
+            let scene = try evaluate(parse("""
+            lathe {
+                detail 3
+                sweep \(halfturns)
+                square { position -2 0 }
+            }
+            """), delegate: nil)
+            let geometry = try XCTUnwrap(scene.children.first)
+            guard case let .lathe(_, options) = geometry.type else {
+                return XCTFail("Expected lathe geometry")
+            }
+            XCTAssertEqual(options.sweep, sweep)
+            XCTAssertEqual(options.segments, slices)
+            XCTAssertNil(geometry.cachedMesh)
+            XCTAssertEqual(geometry.isEmpty, sweep.isZero)
+            let mesh = try XCTUnwrap(geometry.mesh())
+            XCTAssertEqual(mesh.isEmpty, sweep.isZero)
+            if mesh.isEmpty {
+                XCTAssertTrue(geometry.overestimatedBounds.isEmpty)
+            } else {
+                XCTAssertTrue(mesh.isWatertight)
+                let expected = Mesh.lathe(profile, sweep: sweep, slices: slices)
+                XCTAssertEqual(mesh.signedVolume, expected.signedVolume, accuracy: epsilon)
+                let transformedBounds = mesh.transformed(by: transform).bounds
+                let bounds = GeometryType.lathe([profile], options).bounds(with: transform)
+                XCTAssertEqual(bounds.min, transformedBounds.min, accuracy: epsilon)
+                XCTAssertEqual(bounds.max, transformedBounds.max, accuracy: epsilon)
+                XCTAssertEqual(geometry.overestimatedBounds.min, mesh.bounds.min, accuracy: epsilon)
+                XCTAssertEqual(geometry.overestimatedBounds.max, mesh.bounds.max, accuracy: epsilon)
+            }
+            let encoded = try JSONEncoder().encode(geometry.type)
+            XCTAssertEqual(try JSONDecoder().decode(GeometryType.self, from: encoded), geometry.type)
+        }
+    }
+
+    func testLatheRejectsCustomSweepAlongAPath() {
+        XCTAssertThrowsError(try evaluate(parse("""
+        lathe {
+            sweep 0.5
+            square
+            along circle
+        }
+        """), delegate: nil)) {
+            XCTAssertEqual(($0 as? RuntimeError)?.message, "A custom lathe sweep cannot be combined with 'along'")
+        }
+    }
+
     func testLatheAlongStraightAxisMatchesOrdinaryLathe() throws {
         let profile = """
         path {

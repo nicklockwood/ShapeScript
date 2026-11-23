@@ -229,6 +229,19 @@ The path describing the profile of the lathed shape was in this case open-ended.
 
 Lathed paths must lie flat on the XY plane, and  be positioned entirely to one side of the Y axis. Any points on the path with a non-zero Z coordinate will be flattened, and parts of the path that cross the Y axis will be clipped before lathing.
 
+Use `sweep` to set how far the profile turns from the negative X axis.
+
+```swift
+lathe {
+    square { position -1 0 }
+    sweep 0.5
+}
+```
+
+![Quarter-swept lathe](../images/quarter-sweep.png)
+
+`sweep` uses [half-turns](transforms.md#orientation), so `0.5` makes a quarter turn. The default of `2` makes a full turn. A negative value sweeps in the opposite direction, and zero produces no swept geometry. Partial sweeps cap both ends of a solid profile. Lathes that use `along` make a full turn.
+
 You can use the `along` option to bend a lathed shape along another path:
 
 ```swift

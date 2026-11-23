@@ -269,11 +269,21 @@ extension Symbols {
         },
         "lathe": .block(.init(_merge(.builder, miterLimit), [
             "along": .list(.path),
+            "sweep": .finite(.halfturns),
         ], .path, .list(.mesh))) { context in
             let along = (context.value(for: "along")?.tupleValue as? [Path]) ?? []
+            let angle = try context.value(for: "sweep")?.angleValue ?? .twoPi
+            let sweep = Swift.min(.twoPi, Swift.max(-.twoPi, angle))
+            guard along.isEmpty || sweep == .twoPi else {
+                throw RuntimeErrorType.custom("A custom lathe sweep cannot be combined with 'along'")
+            }
+            let span = abs(sweep) / .twoPi
+            let detail = context.state.detail
+            let segments = span < 1 ? Int(ceil(span * Double(detail))) : detail
             return .mesh(Geometry(
                 type: .lathe(along.isEmpty ? context.rawPaths : context.paths, .init(
-                    segments: context.state.detail,
+                    segments: segments,
+                    sweep: sweep,
                     along: along,
                     miterLimit: along.isEmpty ? .infinity : context.state.miterLimit ?? .infinity
                 )),
