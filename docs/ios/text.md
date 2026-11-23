@@ -212,6 +212,25 @@ fill hello
 
 ![Centered text](../images/text-centered.png)
 
+## Text Along a Path
+
+Use `along` to lay out text on a path. The text starts at the first path point, and each glyph is rotated to follow the baseline.
+
+```swift
+text {
+    along path {
+        point 0 0
+        curve 4 2
+        point 8 0
+    }
+    "Hello, World!"
+}
+```
+
+![Text along a path](../images/text-path.png)
+
+On an open path, glyphs whose centers fall past the end are clipped. On a closed path, the text can follow the baseline for one full circuit.
+
 ## Fonts
 
 To adjust the text font, you can use the `font` command. like `color` and other [material](materials.md) properties, `font` can be placed either inside the `text` block, or anywhere before it in the same scope:

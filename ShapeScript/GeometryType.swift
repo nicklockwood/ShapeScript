@@ -101,18 +101,20 @@ public struct ExtrudeOptions: Hashable, Sendable, Codable {
 
 public struct TextPath: Hashable, Sendable, Codable {
     public let text: [TextValue]
+    public let along: Path?
     public let wrapWidth: Double?
     public let detail: Int
     let paths: [Path]
 }
 
 public extension TextPath {
-    init(text: [TextValue], wrapWidth: Double?, detail: Int, isCancelled: CancellationHandler) {
+    init(text: [TextValue], along: Path? = nil, wrapWidth: Double?, detail: Int, isCancelled: CancellationHandler) {
         self.init(
             text: text,
+            along: along,
             wrapWidth: wrapWidth,
             detail: detail,
-            paths: Path.text(text, width: wrapWidth, detail: detail, isCancelled: isCancelled)
+            paths: Path.text(text, along: along, width: wrapWidth, detail: detail, isCancelled: isCancelled)
         )
     }
 }

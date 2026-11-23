@@ -70,6 +70,7 @@
         - [Line Spacing](text.md#line-spacing)
         - [Letter Spacing](text.md#letter-spacing)
         - [Position and Orientation](text.md#position-and-orientation)
+        - [Text Along a Path](text.md#text-along-a-path)
         - [Fonts](text.md#fonts)
     - [Builders](builders.md)
         - [Fill](builders.md#fill)

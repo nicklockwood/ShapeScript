@@ -569,10 +569,12 @@ extension Symbols {
         },
         "text": .block(.init(.pathShape, [
             "font": .font,
+            "along": .path,
             "wrapwidth": .constrained(.number, .nonNegative(subject: "Wrap width")),
             "linespacing": .finite(.number),
             "letterspacing": .finite(.number),
         ], .text, .list(.path))) { context in
+            let along = context.value(for: "along")?.value as? Path
             let width = context.value(for: "wrapwidth")?.doubleValue
             let text = context.state.children.compactMap { value -> TextValue? in
                 if case let .text(text) = value.unpretransformed() { return text }
@@ -580,6 +582,7 @@ extension Symbols {
             }
             return .mesh(Geometry(type: .text(TextPath(
                 text: text,
+                along: along,
                 wrapWidth: width == .infinity ? nil : width,
                 detail: context.state.detail / 8,
                 isCancelled: context.isCancelled

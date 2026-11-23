@@ -103,6 +103,7 @@ extension Path {
     /// Create an array of text paths
     static func text(
         _ text: [TextValue],
+        along: Path? = nil,
         width: Double? = nil,
         detail: Int = 2,
         isCancelled: CancellationHandler
@@ -124,6 +125,7 @@ extension Path {
         }
         return [Path].text(
             attributedString,
+            along: along,
             width: width,
             detail: detail,
             isCancelled: isCancelled

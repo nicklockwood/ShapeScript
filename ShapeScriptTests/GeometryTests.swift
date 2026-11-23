@@ -185,6 +185,37 @@ final class GeometryTests: XCTestCase {
     }
 
     #if canImport(CoreText)
+    func testTextAlongUsesPathAsBaseline() throws {
+        let scene = try evaluate(parse("""
+        text "Hello"
+        text {
+            along path {
+                point 8 5
+                point 8 15
+            }
+            "Hello"
+        }
+        """), delegate: nil)
+        let flat = try XCTUnwrap(scene.children.first)
+        let guided = try XCTUnwrap(scene.children.last)
+        guard case let .text(text) = guided.type else {
+            return XCTFail("Expected text geometry")
+        }
+        XCTAssertEqual(text.along, .line([8, 5], [8, 15]))
+        let expected = flat.paths(pretransformed: false).rotated(by: .roll(-.halfPi)).translated(by: [8, 5])
+        let actual = guided.paths(pretransformed: false)
+        XCTAssertEqual(actual.count, 5)
+        XCTAssertEqual(expected.count, actual.count)
+        for (actual, expected) in zip(actual, expected) {
+            XCTAssertTrue(actual.isApproximatelyEqual(to: expected))
+        }
+
+        let encoded = try JSONEncoder().encode(text)
+        XCTAssertEqual(try JSONDecoder().decode(TextPath.self, from: encoded), text)
+        let legacy = Data(#"{"text":[],"detail":2,"paths":[]}"#.utf8)
+        XCTAssertNil(try JSONDecoder().decode(TextPath.self, from: legacy).along)
+    }
+
     func testTextLetterspacingIsAdditiveAndCanChangeBetweenLines() throws {
         let scene = try evaluate(parse("""
         text {

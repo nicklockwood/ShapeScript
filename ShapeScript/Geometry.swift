@@ -490,6 +490,7 @@ public final class Geometry: Hashable, @unchecked Sendable {
             (paths, material) = text.paths.vertexColorsToMaterial(material: material)
             type = .text(TextPath(
                 text: text.text,
+                along: text.along,
                 wrapWidth: text.wrapWidth,
                 detail: text.detail,
                 paths: paths
