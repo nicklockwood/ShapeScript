@@ -1,5 +1,12 @@
 # Change Log
 
+## [1.12.5](https://github.com/nicklockwood/ShapeScript/releases/tag/1.12.5) (2026-12-03)
+
+- OpenSCAD CSG imports now preserve groups and allow individual shapes to be selected again
+- Repeated clicks or taps on a compound shape now cycles selection between parent and children
+- Added selection indicators to nested selection menus on iOS
+- Fixed the `preview` symbol being unavailable inside shape blocks
+
 ## [1.12.4](https://github.com/nicklockwood/ShapeScript/releases/tag/1.12.4) (2026-11-26)
 
 - Added support for chamfered and rounded offsets in OpenSCAD CSG imports
