@@ -1455,21 +1455,6 @@ final class DocumentViewController: UIViewController, DocumentViewControllerProt
         #endif
     }
 
-    private func selectRealityKitGeometry(_ geometry: Geometry?) {
-        guard let root = self.geometry,
-              let geometry
-        else {
-            selectedGeometry = nil
-            return
-        }
-        let focus = root.childIsFocused
-        selectedGeometry = if geometry.hasExposedSurface, geometry.isSelectableInSelectionMenu(focus: focus) {
-            geometry
-        } else {
-            geometry.selectionMenuPath(root: root).first { $0.isSelectableInSelectionMenu(focus: focus) }
-        }
-    }
-
     private func toggleRendererKind() {
         rendererKind = rendererKind == .sceneKit ? .realityKit : .sceneKit
     }

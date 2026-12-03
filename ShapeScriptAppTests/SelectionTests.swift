@@ -195,8 +195,21 @@ final class SelectionTests: XCTestCase {
         let path = union.selectionPath(at: index, root: root)
         XCTAssertTrue(path.first === exposed)
         XCTAssertTrue(path.contains { $0 === nested })
-        XCTAssertTrue(root.select(with: nested) === nested)
-        XCTAssertFalse(node.geometry?.materials[index] === union.scnGeometry.materials[index])
+
+        let hit = try XCTUnwrap(union.selectionOwner(at: index))
+        var selected: Geometry?
+        for expected in [union, nested, exposed, union, nested, exposed] {
+            let target = hit.viewportSelection(root: root, after: selected, focus: false)
+            selected = root.select(with: target)
+            XCTAssertTrue(selected === expected)
+            XCTAssertFalse(node.geometry?.materials[index] === union.scnGeometry.materials[index])
+        }
+
+        let sibling = try XCTUnwrap(union.children.first)
+        let siblingIndex = try XCTUnwrap(union.scnSurfaceOwners.firstIndex { $0 === sibling })
+        let siblingHit = try XCTUnwrap(union.selectionOwner(at: siblingIndex))
+        XCTAssertTrue(siblingHit.viewportSelection(root: root, after: selected, focus: false) === sibling)
+        XCTAssertTrue(hit.viewportSelection(root: root, after: sibling, focus: false) === nested)
     }
 
     func testDifferenceOfUnionsPicksBothBaseAndCutSurfaces() throws {
@@ -231,8 +244,16 @@ final class SelectionTests: XCTestCase {
         for operand in operands.prefix(4) {
             let element = try XCTUnwrap(difference.scnSurfaceOwners.firstIndex { $0 === operand })
             XCTAssertTrue(difference.selectionPath(at: element, root: root).first === operand)
+            let hit = try XCTUnwrap(difference.selectionOwner(at: element))
+            let union = try XCTUnwrap(difference.children.first { operand.isDescendant(of: $0) })
+            XCTAssertTrue(hit.viewportSelection(root: root, after: nil, focus: false) === difference)
+            XCTAssertTrue(hit.viewportSelection(root: root, after: difference, focus: false) === union)
+            XCTAssertTrue(hit.viewportSelection(root: root, after: union, focus: false) === operand)
+            XCTAssertTrue(hit.viewportSelection(root: root, after: operand, focus: false) === difference)
             XCTAssertTrue(root.select(with: operand) === operand)
         }
+        XCTAssertTrue(operands[1].viewportSelection(root: root, after: operands[0], focus: false) === operands[1])
+        XCTAssertTrue(operands[0].viewportSelection(root: root, after: operands[1], focus: false) === operands[0])
         XCTAssertFalse(operands[4].isSelectableInSelectionMenu(focus: false))
     }
 

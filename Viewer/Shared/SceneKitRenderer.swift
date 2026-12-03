@@ -149,12 +149,15 @@ final class SceneKitRenderer: @unchecked Sendable {
         }
     }
 
-    func selectGeometry(at location: CGPoint, in root: Geometry) -> Geometry? {
+    func selectGeometry(at location: CGPoint, in root: Geometry, after current: Geometry?) -> Geometry? {
         let focus = root.childIsFocused
-        let geometry = selectableGeometries(at: location, in: root).first {
-            $0.isSelectableInViewport(focus: focus)
+        for (geometry, index) in geometryHits(at: location, in: root) {
+            let hit = geometry.selectionOwner(at: index) ?? geometry
+            if let target = hit.viewportSelection(root: root, after: current, focus: focus) {
+                return selectGeometry(target, in: root)
+            }
         }
-        return selectGeometry(geometry, in: root)
+        return selectGeometry(nil, in: root)
     }
 
     /// Updates the highlight and returns the selected shape if it belongs to the scene.
@@ -163,19 +166,22 @@ final class SceneKitRenderer: @unchecked Sendable {
     }
 
     func selectableGeometries(at location: CGPoint, in root: Geometry) -> [Geometry] {
-        let hits = view.hitTest(location, options: [.searchMode: SCNHitTestSearchMode.all.rawValue])
         var geometries = [Geometry]()
-        for hit in hits where hit.isVisible {
-            guard let geometry = root.geometry(for: hit.node) else {
-                continue
-            }
-            for geometry in geometry.selectionPath(at: hit.geometryIndex, root: root) {
+        for (geometry, index) in geometryHits(at: location, in: root) {
+            for geometry in geometry.selectionPath(at: index, root: root) {
                 if !geometries.contains(where: { $0 === geometry }) {
                     geometries.append(geometry)
                 }
             }
         }
         return geometries
+    }
+
+    private func geometryHits(at location: CGPoint, in root: Geometry) -> some Sequence<(Geometry, Int)> {
+        let hits = view.hitTest(location, options: [.searchMode: SCNHitTestSearchMode.all.rawValue])
+        return hits.lazy.filter(\.isVisible).compactMap { hit in
+            root.geometry(for: hit.node).map { ($0, hit.geometryIndex) }
+        }
     }
 
     func resetCamera(
@@ -316,12 +322,16 @@ extension Geometry {
         return nil
     }
 
+    /// Returns the selection target when the element has surface ownership metadata.
+    func selectionOwner(at geometryIndex: Int) -> Geometry? {
+        let owners = scnSurfaceOwners
+        return owners.indices.contains(geometryIndex) ? owners[geometryIndex] ?? self : nil
+    }
+
     /// Returns the selection path for a hit on this geometry element.
     /// If the element has a source operand, it comes first, followed by its ancestors in menu order.
     func selectionPath(at geometryIndex: Int, root: Geometry) -> [Geometry] {
-        let owners = scnSurfaceOwners
-        if owners.indices.contains(geometryIndex) {
-            let owner = owners[geometryIndex] ?? self
+        if let owner = selectionOwner(at: geometryIndex) {
             let path = owner.selectionMenuPath(root: root)
             return [owner] + path.dropLast()
         }

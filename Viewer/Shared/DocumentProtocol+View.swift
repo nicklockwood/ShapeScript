@@ -697,6 +697,18 @@ extension Geometry {
         type != .group && isSelectableInSelectionMenu(focus: focus)
     }
 
+    /// Cycles through the hit path, switching at the first selectable sibling when the path diverges.
+    func viewportSelection(root: Geometry, after current: Geometry?, focus: Bool) -> Geometry? {
+        let path = selectionMenuPath(root: root).filter { $0.isSelectableInViewport(focus: focus) }
+        guard let current else {
+            return path.first
+        }
+        if let index = path.firstIndex(where: { $0 === current }) {
+            return path.dropFirst(index + 1).first ?? path.first
+        }
+        return path.first { !current.isDescendant(of: $0) } ?? path.last
+    }
+
     func isSelectableInSelectionMenu(focus: Bool) -> Bool {
         if type == .group {
             return !isHidden && children.contains { $0.isSelectableInSelectionMenu(focus: focus) }

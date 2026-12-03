@@ -197,8 +197,16 @@ extension DocumentViewControllerProtocol {
             return
         }
         selectedGeometry = geometry.flatMap {
-            sceneKitRenderer.selectGeometry(at: location, in: $0)
+            sceneKitRenderer.selectGeometry(at: location, in: $0, after: selectedGeometry)
         }
+    }
+
+    func selectRealityKitGeometry(_ hit: Geometry?) {
+        guard let root = geometry, let hit, hit.isDescendant(of: root) else {
+            selectedGeometry = nil
+            return
+        }
+        selectedGeometry = hit.viewportSelection(root: root, after: selectedGeometry, focus: root.childIsFocused)
     }
 
     /// Selects a shape in the active renderer. Pass nil to clear the selection.
