@@ -137,6 +137,23 @@ final class InterpreterTests: XCTestCase {
         XCTAssertEqual(exportScene.children.map(\.type), [.sphere(segments: 35)])
     }
 
+    func testPreviewCanControlOrientationInCustomBlock() throws {
+        let program = try parse("""
+        define foo { cube }
+        foo {
+            if not preview {
+                orientation 0 0 1
+            }
+        }
+        """)
+
+        let previewScene = try evaluate(program, preview: true, delegate: nil, cache: nil)
+        let exportScene = try evaluate(program, preview: false, delegate: nil, cache: nil)
+
+        XCTAssertEqual(previewScene.children.map(\.transform.rotation), [.identity])
+        XCTAssertEqual(exportScene.children.map(\.transform.rotation), [.pitch(.pi)])
+    }
+
     func testTooManyNonAmbientLightsRejectedDuringEvaluation() throws {
         let input = Array(repeating: "light { position 1 }", count: 9)
             .joined(separator: "\n")

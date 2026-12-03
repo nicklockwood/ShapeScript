@@ -602,6 +602,10 @@ extension Symbols {
     ])
 
     static let functions: Symbols = [
+        // Preview
+        "preview": .getter(.boolean) { context in
+            .boolean(context.preview)
+        },
         // Debug
         "print": .command(.list(.any)) { value, context in
             context.debugLog(ShapeScript.Value.tuple(value.values).materializedPathValue.tupleValue)
@@ -813,9 +817,6 @@ extension Symbols {
     ]
 
     static let root: Symbols = _merge(global, font, detail, smoothing, miterLimit, material, childTransform, [
-        "preview": .getter(.boolean) { context in
-            .boolean(context.preview)
-        },
         "camera": .block(.init(.node, [
             "position": .vector,
             "orientation": .rotation,
