@@ -485,9 +485,11 @@ final class DocumentViewController: NSViewController, DocumentViewControllerProt
             return
         }
         let focus = root.childIsFocused
-        selectedGeometry = geometry
-            .selectionMenuPath(root: root)
-            .first { $0.isSelectableInSelectionMenu(focus: focus) }
+        selectedGeometry = if geometry.hasCSGSurface, geometry.isSelectableInSelectionMenu(focus: focus) {
+            geometry
+        } else {
+            geometry.selectionMenuPath(root: root).first { $0.isSelectableInSelectionMenu(focus: focus) }
+        }
     }
 
     override func viewDidLoad() {
@@ -794,7 +796,7 @@ final class DocumentViewController: NSViewController, DocumentViewControllerProt
             selectedGeometry = geometry
             return
         }
-        selectGeometry(geometry.scnNode)
+        selectGeometry(geometry)
     }
 
     private func selectionMenu(at location: CGPoint) -> NSMenu? {

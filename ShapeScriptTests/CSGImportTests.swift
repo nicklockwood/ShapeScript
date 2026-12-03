@@ -1315,6 +1315,51 @@ final class CSGImportTests: XCTestCase {
         XCTAssertEqual(overlay.overestimatedBounds, Bounds([2, 0, 0], [4, 2, 2]))
     }
 
+    func testImplicitUnionRetainsSurfaceOwnersWhenLoadedFromCache() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let disk = DiskCache(directory: directory)
+        let cache = GeometryCache(diskCache: disk, diskWritePolicy: .init { _ in 0 })
+        let source = """
+        color([1,0,0,1]) cube(2);
+        translate([1,0,0]) color([0,0,1,1]) cube(2);
+        translate([2.5,0,0]) color([1,0,0,1]) cube(2);
+        translate([0.5,0.5,0.5]) cube(0.5);
+        """
+        func load() throws -> Geometry {
+            let scene = try Scene(csgString: source, cache: cache, isCancelled: { false })
+            XCTAssertTrue(scene.build { false })
+            return try XCTUnwrap(scene.children.first)
+        }
+
+        let original = try load()
+        let built = try XCTUnwrap(original.builtMesh)
+        XCTAssertEqual(built.surfaceParts.map(\.owner), [0, 1, 2])
+        XCTAssertTrue(built.mesh.isWatertight)
+        XCTAssertEqual(built.mesh.signedVolume, 18, accuracy: 1e-8)
+        XCTAssertTrue(built.mesh.materials.allSatisfy { $0 == nil || $0 is Material })
+        cache.flushPendingDiskWrites()
+        XCTAssertNotNil(disk.value(forKey: original.cacheKey)?.surfaceOwners)
+
+        struct Face: Hashable {
+            var positions: [Vector]
+            var material: Euclid.Polygon.Material?
+        }
+        func ownedFaces(_ mesh: CachedMesh) -> [Set<Face>] {
+            mesh.surfaceParts.map { part in
+                Set(part.mesh.polygons.map { Face(positions: $0.vertices.map(\.position), material: $0.material) })
+            }
+        }
+        for clearMemory in [false, true] {
+            if clearMemory { cache.removeAllFromMemory() }
+            let reloaded = try load()
+            let cached = try XCTUnwrap(reloaded.builtMesh)
+            XCTAssertEqual(reloaded.csgSurfaceOperands.map(\.hasCSGSurface), [true, true, true, false])
+            XCTAssertEqual(cached.surfaceParts.map(\.owner), built.surfaceParts.map(\.owner))
+            XCTAssertEqual(ownedFaces(cached), ownedFaces(built))
+        }
+    }
+
     func testEmptyPrimitivesRemainEmptyDifferenceBases() throws {
         for primitive in ["square([0,2]);", "circle(0);", "sphere(0);", "cylinder(h=0);", "cylinder(r=0);"] {
             XCTAssertTrue(try mesh("difference() { \(primitive) cube(1); }").isEmpty, primitive)

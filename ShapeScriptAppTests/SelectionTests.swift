@@ -48,7 +48,7 @@ final class SelectionTests: XCTestCase {
         let cube = try XCTUnwrap(group.childNodes.first)
         XCTAssertNil(node.geometry)
         XCTAssertNil(group.geometry)
-        XCTAssertNotNil(geometry.select(with: cube))
+        XCTAssertNotNil(geometry.select(with: geometry.children[0].children[0]))
         XCTAssertNotNil(cube.geometry)
         _ = geometry.select(with: nil)
         XCTAssertNil(node.geometry)
@@ -78,19 +78,82 @@ final class SelectionTests: XCTestCase {
         let sphereNode = try XCTUnwrap(sphere.scnNode)
         let cylinderNode = try XCTUnwrap(cylinder.scnNode)
 
-        XCTAssertTrue(geometry.select(with: groupNode) === group)
+        XCTAssertTrue(geometry.select(with: group) === group)
         XCTAssertNil(groupNode.geometry)
         XCTAssertNil(nestedGroup.scnNode?.geometry)
         XCTAssertFalse(cubeNode.geometry === cube.scnGeometry)
         XCTAssertFalse(sphereNode.geometry === sphere.scnGeometry)
         XCTAssertTrue(cylinderNode.geometry === cylinder.scnGeometry)
-        XCTAssertTrue(geometry.select(with: cylinderNode) === cylinder)
+        XCTAssertTrue(geometry.select(with: cylinder) === cylinder)
         XCTAssertTrue(cubeNode.geometry === cube.scnGeometry)
         XCTAssertTrue(sphereNode.geometry === sphere.scnGeometry)
         XCTAssertFalse(cylinderNode.geometry === cylinder.scnGeometry)
         XCTAssertNil(geometry.select(with: nil))
         XCTAssertTrue(cylinderNode.geometry === cylinder.scnGeometry)
         XCTAssertNil(root.geometry)
+    }
+
+    func testImplicitUnionPickingAndHighlightingUseExposedSurfaces() throws {
+        let scene = try Scene(csgString: """
+        cube(2);
+        translate([1,0,0]) cube(2);
+        translate([0.5,0.5,0.5]) cube(0.5);
+        """, isCancelled: { false })
+        XCTAssertTrue(scene.build { false })
+        let root = scene.geometry
+        let union = try XCTUnwrap(root.children.first)
+        let operands = union.csgSurfaceOperands
+        XCTAssertEqual(operands.map(\.hasCSGSurface), [true, true, false])
+
+        var wireframe = Scene.OutputOptions.default
+        wireframe.wireframe = true
+        var thickWireframe = wireframe
+        thickWireframe.wireframeLineWidth = 0.05
+        for options in [.default, wireframe, thickWireframe] {
+            scene.scnBuild(with: options)
+            let rootNode = SCNNode(root)
+            let rendered = try XCTUnwrap(rootNode.childNodes.first)
+            let base = try XCTUnwrap(rendered.geometry)
+            XCTAssertEqual(base.elementCount, 2)
+            XCTAssertEqual(union.scnSurfaceOwners.count, 2)
+            if !options.wireframe {
+                let scene = SCNScene()
+                scene.rootNode.addChildNode(rootNode)
+                let camera = SCNNode()
+                camera.camera = SCNCamera()
+                camera.position = SCNVector3(1.5, 1, 8)
+                scene.rootNode.addChildNode(camera)
+                let renderer = SCNRenderer(device: nil, options: nil)
+                renderer.scene = scene
+                renderer.pointOfView = camera
+                // SceneKit's spatial hit data is populated on the first render.
+                _ = renderer.snapshot(atTime: 0, with: CGSize(width: 256, height: 256), antialiasingMode: .none)
+                for (x, operand) in zip([Float(0.5), 2.5], operands) {
+                    let hit = try XCTUnwrap(rootNode.hitTestWithSegment(
+                        from: SCNVector3(x, 0.75, 5), to: SCNVector3(x, 0.75, -5),
+                        options: nil
+                    ).first)
+                    XCTAssertTrue(hit.node === rendered)
+                    XCTAssertTrue(union.selectionPath(at: hit.geometryIndex, root: root).first === operand)
+                }
+            }
+            for operand in operands.prefix(2) {
+                let index = try XCTUnwrap(union.scnSurfaceOwners.firstIndex { $0 === operand })
+                let path = union.selectionPath(at: index, root: root)
+                XCTAssertTrue(path.first === operand)
+                XCTAssertTrue(path.contains { $0 === union })
+                XCTAssertTrue(operand.isSelectableInSelectionMenu(focus: false))
+                XCTAssertNil(operand.scnNode)
+                XCTAssertTrue(root.select(with: operand) === operand)
+                let highlighted = try XCTUnwrap(rendered.geometry)
+                for slot in base.materials.indices {
+                    XCTAssertEqual(highlighted.materials[slot] === base.materials[slot], slot != index)
+                }
+            }
+            XCTAssertFalse(operands[2].isSelectableInSelectionMenu(focus: false))
+            XCTAssertNil(root.select(with: nil))
+            XCTAssertTrue(rendered.geometry === base)
+        }
     }
 
     private func document(for source: String) throws -> SelectionMockDocument {

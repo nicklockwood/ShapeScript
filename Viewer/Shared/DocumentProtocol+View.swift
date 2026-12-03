@@ -509,7 +509,7 @@ extension DocumentProtocol {
         if speakName {
             voiceOver(geometryName(for: shape))
         }
-        viewController?.selectGeometry(shape.scnNode)
+        viewController?.selectGeometry(shape)
     }
 
     func selectNextShape() {
@@ -619,16 +619,9 @@ extension DocumentProtocol {
         let focus = geometry.childIsFocused
 
         func enumerateSelectableGeometries(in shape: Geometry) {
-            for shape in shape.children {
-                guard shape.isVisibleForSelection(focus: focus) else {
-                    continue
-                }
-                if shape.hasSelectableDescendants(focus: focus) {
-                    geometries.append(shape)
-                    enumerateSelectableGeometries(in: shape)
-                } else if shape.isSelectable(focus: focus) {
-                    geometries.append(shape)
-                }
+            for child in shape.children where child.isSelectableInSelectionMenu(focus: focus) {
+                geometries.append(child)
+                enumerateSelectableGeometries(in: child)
             }
         }
 
@@ -708,7 +701,7 @@ extension Geometry {
         if type == .group {
             return !isHidden && children.contains { $0.isSelectableInSelectionMenu(focus: focus) }
         }
-        return isSelectable(focus: focus) && isRenderedInScene(focus: focus)
+        return isSelectable(focus: focus) && (hasCSGSurface || isRenderedInScene(focus: focus))
     }
 
     func selectionMenuPath(root: Geometry) -> [Geometry] {
@@ -737,16 +730,12 @@ private extension Geometry {
         }
     }
 
-    func isVisibleForSelection(focus: Bool) -> Bool {
-        !isHidden && (!focus || isFocused || childIsFocused)
-    }
-
     var isNormallySelectableInSelectionMenu: Bool {
         guard isVisibleInSelectionMenu else { return false }
         if type == .group {
             return children.contains { $0.isNormallySelectableInSelectionMenu }
         }
-        return isRenderedInScene(focus: false, includeHidden: true)
+        return hasCSGSurface || isRenderedInScene(focus: false, includeHidden: true)
     }
 
     var isVisibleInSelectionMenu: Bool {
@@ -758,13 +747,6 @@ private extension Geometry {
              .union, .difference, .intersection, .xor, .stencil,
              .circle, .square, .text, .path, .group:
             true
-        }
-    }
-
-    func hasSelectableDescendants(focus: Bool) -> Bool {
-        children.contains {
-            $0.isVisibleForSelection(focus: focus) &&
-                ($0.isSelectable(focus: focus) || $0.hasSelectableDescendants(focus: focus))
         }
     }
 }

@@ -15,6 +15,29 @@ import RealityKit
 import XCTest
 
 final class RealityKitGeometryTests: XCTestCase {
+    @MainActor func testImplicitUnionEntitiesIdentifyExposedOperands() throws {
+        let scene = try Scene(csgString: """
+        cube(2);
+        translate([1,0,0]) cube(2);
+        translate([0.5,0.5,0.5]) cube(0.5);
+        """, isCancelled: { false })
+        XCTAssertTrue(scene.build { false })
+        let union = try XCTUnwrap(scene.children.first)
+        let operands = union.csgSurfaceOperands
+        var wireframe = Scene.OutputOptions.default
+        wireframe.wireframe = true
+        for options in [.default, wireframe] {
+            let references = try scene.realityKitEntityReferences(with: options)
+            XCTAssertEqual(
+                references.map { ObjectIdentifier($0.geometry) },
+                operands.prefix(2).map(ObjectIdentifier.init)
+            )
+            XCTAssertTrue(references.allSatisfy { $0.collisionMesh != nil })
+        }
+        let descriptors = scene.realityKitEntityDescriptors()
+        XCTAssertEqual(Mesh.merge(descriptors.map(\.mesh)).signedVolume, 12, accuracy: 1e-8)
+    }
+
     func testEnvironmentLightingDetectionUsesMeshMaterials() {
         let context = EvaluationContext(source: "", delegate: nil)
         var textured = ShapeScript.Material()

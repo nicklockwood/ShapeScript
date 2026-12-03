@@ -20,6 +20,8 @@ typealias OSColor = NSColor
 typealias OSImage = NSImage
 #endif
 
+private nonisolated(unsafe) var scnSurfaceOwnersKey: UInt8 = 1
+
 private extension SCNGeometry {
     var nonEmpty: SCNGeometry? {
         sources(for: .vertex).contains { $0.vectorCount > 0 } ? self : nil
@@ -27,7 +29,8 @@ private extension SCNGeometry {
 
     convenience init(_ mesh: Mesh, for geometry: Geometry, writesToDepthBuffer: Bool) {
         self.init(mesh, materialLookup: {
-            let material = $0 as? Material ?? geometry.material
+            let sourceMaterial = ($0 as? CSGSurfaceMaterial)?.material ?? $0
+            let material = sourceMaterial as? Material ?? geometry.material
             return SCNMaterial(
                 material,
                 isOpaque: material.isOpaque,
@@ -36,6 +39,31 @@ private extension SCNGeometry {
                 )
             )
         })
+    }
+
+    /// The source operand index for each geometry element, if tracked.
+    var surfaceOwnerIndices: [Int]? {
+        get { objc_getAssociatedObject(self, &scnSurfaceOwnersKey) as? [Int] }
+        set { objc_setAssociatedObject(self, &scnSurfaceOwnersKey, newValue, .OBJC_ASSOCIATION_RETAIN_NONATOMIC) }
+    }
+
+    /// Creates a wireframe with one line element per source operand.
+    convenience init(wireframe parts: [(owner: Int, edges: Set<LineSegment>)]) {
+        var vertices = [SCNVector3]()
+        var indices = [Vector: UInt32]()
+        func index(for vertex: Vector) -> UInt32 {
+            if let index = indices[vertex] { return index }
+            let index = UInt32(vertices.count)
+            indices[vertex] = index
+            vertices.append(SCNVector3(vertex))
+            return index
+        }
+        let elements = parts.map { part in
+            let indices = part.edges.flatMap { [index(for: $0.start), index(for: $0.end)] }
+            return SCNGeometryElement(indices: indices, primitiveType: .line)
+        }
+        self.init(sources: [SCNGeometrySource(vertices: vertices)], elements: elements)
+        self.surfaceOwnerIndices = parts.map(\.owner)
     }
 }
 
@@ -217,6 +245,15 @@ public extension Geometry {
         }
     }
 
+    /// The source operand of each SceneKit geometry element of an implicit CSG union.
+    /// Use `SCNHitTestResult.geometryIndex` to look up the operand. Entries can be nil,
+    /// and the array is empty when the rendered geometry has no ownership information.
+    var scnSurfaceOwners: [Geometry?] {
+        guard let indices = scnGeometry.surfaceOwnerIndices else { return [] }
+        let operands = csgSurfaceOperands
+        return indices.map { operands.indices.contains($0) ? operands[$0] : nil }
+    }
+
     func scnBuild(with options: Scene.OutputOptions) {
         scnBuild(
             with: options,
@@ -314,33 +351,46 @@ private extension Geometry {
                 scnData[key] = geometry
                 scnGeometry = geometry
             }
-        } else if let mesh = cachedMesh {
+        } else if let builtMesh {
+            let mesh = builtMesh.mesh
             if options.wireframe {
-                let wireframe = options.wireframeLineWidth > 0 ? SCNGeometry(.stroke(
-                    mesh.uniqueEdges,
-                    width: options.wireframeLineWidth,
-                    detail: 3
-                )) : SCNGeometry(wireframe: mesh)
                 let material = SCNMaterial()
                 material.lightingModel = .constant
                 material.diffuse.contents = OSColor(options.lineColor)
-                wireframe.materials = [material]
+                let wireframe: SCNGeometry
+                let parts = builtMesh.surfaceEdges
+                if options.wireframeLineWidth > 0 {
+                    if parts.isEmpty {
+                        wireframe = SCNGeometry(.stroke(mesh.uniqueEdges, width: options.wireframeLineWidth, detail: 3))
+                    } else {
+                        let strokes = Mesh.merge(parts.map { part in
+                            Mesh.stroke(part.edges, width: options.wireframeLineWidth, detail: 3, material: part.owner)
+                        })
+                        wireframe = SCNGeometry(strokes)
+                        wireframe.surfaceOwnerIndices = strokes.materials.map { $0 as? Int ?? -1 }
+                    }
+                } else {
+                    wireframe = parts.isEmpty ? SCNGeometry(wireframe: mesh) : SCNGeometry(wireframe: parts)
+                }
+                wireframe.materials = Array(repeating: material, count: max(1, wireframe.elements.count))
                 scnData[key] = wireframe
                 scnGeometry = wireframe
             } else {
-                var geometry: SCNGeometry
+                let renderMesh = builtMesh.meshWithSurfaceMaterials
+                let geometry: SCNGeometry
                 if let material = overlayMaterial {
                     let m = SCNMaterial(material, isOpaque: false)
                     m.writesToDepthBuffer = !options.isBackground
-                    geometry = SCNGeometry(options.isBackground ? mesh : mesh
-                        .scaled(by: 1.001)) { _ in m }
+                    let mesh = renderMesh ?? mesh
+                    geometry = SCNGeometry(options.isBackground ? mesh : mesh.scaled(by: 1.001)) { _ in m }
                 } else {
                     geometry = SCNGeometry(
-                        mesh,
+                        renderMesh ?? mesh,
                         for: self,
                         writesToDepthBuffer: writesToDepthBuffer
                     )
                 }
+                geometry.surfaceOwnerIndices = renderMesh?.materials.map { ($0 as? CSGSurfaceMaterial)?.owner ?? -1 }
                 scnData[key] = geometry
                 scnGeometry = geometry
             }

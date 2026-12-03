@@ -338,7 +338,7 @@ final class Document: NSDocument, @preconcurrency DocumentProtocol, @unchecked S
 
     @objc func selectShape(_ menuItem: NSMenuItem) {
         if let shape = menuItem.representedObject as? Geometry {
-            viewController?.selectGeometry(shape.scnNode)
+            viewController?.selectGeometry(shape)
             return
         }
         if menuItem.tag > 0 {

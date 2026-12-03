@@ -201,12 +201,13 @@ extension DocumentViewControllerProtocol {
         }
     }
 
-    func selectGeometry(_ scnNode: SCNNode?) {
+    /// Selects a shape in the active renderer. Pass nil to clear the selection.
+    func selectGeometry(_ target: Geometry?) {
         guard renderer is SceneKitRenderer else {
-            selectedGeometry = nil
+            selectedGeometry = target
             return
         }
-        selectedGeometry = sceneKitRenderer.selectGeometry(scnNode, in: geometry)
+        selectedGeometry = sceneKitRenderer.selectGeometry(target, in: geometry)
     }
 
     func selectableGeometries(at location: CGPoint) -> [Geometry] {

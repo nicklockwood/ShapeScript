@@ -389,7 +389,7 @@ final class ViewTests: XCTestCase {
         XCTAssertTrue(viewController.geometry === scene.geometry)
         XCTAssertTrue(node.parent === viewController.scnScene.rootNode)
         XCTAssertTrue(cube.parent === scene.geometry)
-        viewController.selectGeometry(node)
+        viewController.selectGeometry(cube)
         XCTAssertTrue(viewController.selectedGeometry === cube)
 
         document.updateViews()

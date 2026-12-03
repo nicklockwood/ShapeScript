@@ -54,6 +54,9 @@ public struct RealityKitEntityDescriptor: @unchecked Sendable {
     let debug: Bool
     let options: Scene.OutputOptions
 
+    /// The source operand and its index when this descriptor represents part of an implicit union.
+    var surfaceOwner: (index: Int, geometry: Geometry)?
+
     /// Whether the rendered mesh contains materials that need environment lighting.
     public var usesPhysicallyBasedMaterials: Bool {
         guard geometry.previewPath == nil else { return false }
@@ -261,6 +264,39 @@ private extension Geometry {
         if focus, !isFocused {
             return descriptors
         }
+        if let builtMesh, builtMesh.surfaceOwners != nil, !builtMesh.mesh.isEmpty {
+            let operands = csgSurfaceOperands
+            let parts: [(owner: Int, mesh: Mesh)] = if options.wireframe {
+                builtMesh.surfaceEdges.map { part in
+                    let width = options.wireframeLineWidth > 0 ? options.wireframeLineWidth : options.lineWidth / 2
+                    return (part.owner, .stroke(
+                        part.edges,
+                        width: width,
+                        detail: 3,
+                        material: Material(color: options.lineColor)
+                    ))
+                }
+            } else {
+                builtMesh.surfaceParts.map { part in
+                    if debug, let material = options.debugMaterial {
+                        return (part.owner, part.mesh.withoutVertexColors().scaled(by: 1.001).withMaterial(material))
+                    }
+                    return (part.owner, part.mesh.replacing(nil, with: material))
+                }
+            }
+            let transform = worldTransform
+            for part in parts where !part.mesh.isEmpty {
+                descriptors.append(RealityKitEntityDescriptor(
+                    geometry: self,
+                    mesh: part.mesh,
+                    transform: transform,
+                    debug: debug,
+                    options: options,
+                    surfaceOwner: (part.owner, operands.indices.contains(part.owner) ? operands[part.owner] : self)
+                ))
+            }
+            return descriptors
+        }
         guard let sourceMesh = directRealityKitMesh(with: options, debug: debug), sourceMesh != .empty else {
             return descriptors
         }
@@ -392,6 +428,9 @@ private struct RealityKitDataKey: Hashable, Sendable {
     var debug: Bool
     var options: Scene.OutputOptions
     var vertexColors = false
+
+    /// The operand index when caching resources for one part of an implicit union.
+    var surfaceOwner: Int?
 }
 
 @available(macOS 12.0, iOS 15.0, tvOS 26.0, visionOS 1.0, *)
@@ -510,13 +549,13 @@ private extension RealityKitEntityDescriptor {
     @MainActor func realityKitEntityReference() throws -> RealityKitEntityReference {
         let data = try geometry.realityKitData(
             for: mesh,
-            key: .init(debug: debug, options: options)
+            key: .init(debug: debug, options: options, surfaceOwner: surfaceOwner?.index)
         )
         let entity = ModelEntity(mesh: data.resource, materials: data.materials)
         entity.transform = RealityKit.Transform(transform)
         return RealityKitEntityReference(
             entity: entity,
-            geometry: geometry,
+            geometry: surfaceOwner?.geometry ?? geometry,
             collisionMesh: data.collisionResource
         )
     }
@@ -524,14 +563,14 @@ private extension RealityKitEntityDescriptor {
     func realityKitEntityReference() async throws -> RealityKitEntityReference {
         let data = try await geometry.realityKitData(
             for: mesh,
-            key: .init(debug: debug, options: options)
+            key: .init(debug: debug, options: options, surfaceOwner: surfaceOwner?.index)
         )
         return await MainActor.run {
             let entity = ModelEntity(mesh: data.resource, materials: data.materials)
             entity.transform = RealityKit.Transform(transform)
             return RealityKitEntityReference(
                 entity: entity,
-                geometry: geometry,
+                geometry: surfaceOwner?.geometry ?? geometry,
                 collisionMesh: data.collisionResource
             )
         }

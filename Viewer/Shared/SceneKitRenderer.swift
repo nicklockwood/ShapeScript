@@ -127,7 +127,7 @@ final class SceneKitRenderer: @unchecked Sendable {
             }
         }
 
-        _ = selectGeometry(selectedGeometry?.scnNode, in: geometry)
+        _ = selectGeometry(selectedGeometry, in: geometry)
         updateAxesAndCamera(
             showAxes: showAxes,
             isQuickLook: isQuickLook,
@@ -154,11 +154,12 @@ final class SceneKitRenderer: @unchecked Sendable {
         let geometry = selectableGeometries(at: location, in: root).first {
             $0.isSelectableInViewport(focus: focus)
         }
-        return selectGeometry(geometry?.scnNode, in: root)
+        return selectGeometry(geometry, in: root)
     }
 
-    func selectGeometry(_ scnNode: SCNNode?, in root: Geometry?) -> Geometry? {
-        root?.select(with: scnNode)
+    /// Updates the highlight and returns the selected shape if it belongs to the scene.
+    func selectGeometry(_ geometry: Geometry?, in root: Geometry?) -> Geometry? {
+        root?.select(with: geometry)
     }
 
     func selectableGeometries(at location: CGPoint, in root: Geometry) -> [Geometry] {
@@ -168,7 +169,7 @@ final class SceneKitRenderer: @unchecked Sendable {
             guard let geometry = root.geometry(for: hit.node) else {
                 continue
             }
-            for geometry in geometry.selectionMenuPath(root: root) {
+            for geometry in geometry.selectionPath(at: hit.geometryIndex, root: root) {
                 if !geometries.contains(where: { $0 === geometry }) {
                     geometries.append(geometry)
                 }
@@ -315,28 +316,55 @@ extension Geometry {
         return nil
     }
 
-    func select(with scnNode: SCNNode?) -> Geometry? {
-        select(with: scnNode, ancestorIsSelected: false)
+    /// Returns the selection path for a hit on this geometry element.
+    /// If the element has a source operand, it comes first, followed by its ancestors in menu order.
+    func selectionPath(at geometryIndex: Int, root: Geometry) -> [Geometry] {
+        let owners = scnSurfaceOwners
+        if owners.indices.contains(geometryIndex), let owner = owners[geometryIndex] {
+            let path = owner.selectionMenuPath(root: root)
+            return [owner] + path.dropLast()
+        }
+        return selectionMenuPath(root: root)
     }
 
-    private func select(with scnNode: SCNNode?, ancestorIsSelected: Bool) -> Geometry? {
-        let isSelected = (scnNode != nil && self.scnNode === scnNode)
+    /// Highlights the selected geometry and its descendants, including their exposed faces in implicit unions.
+    /// Pass nil to clear the highlight. Returns the selected geometry if found in this subtree.
+    func select(with geometry: Geometry?) -> Geometry? {
+        select(with: geometry, ancestorIsSelected: false)
+    }
+
+    private func select(with geometry: Geometry?, ancestorIsSelected: Bool) -> Geometry? {
+        let isSelected = self === geometry
         let highlight = isSelected || ancestorIsSelected
-        if highlight, self.scnNode?.geometry != nil {
-            let g = scnGeometry.copy() as! SCNGeometry
-            g.materials = scnGeometry.materials.map {
-                let material = $0.copy() as! SCNMaterial
-                material.emission.contents = OSColor.red
-                material.multiply.contents = OSColor(red: 1, green: 0.7, blue: 0.7, alpha: 1)
-                return material
+        if let node = scnNode, node.geometry != nil {
+            let base = scnGeometry
+            let indices: Set<Int> = if highlight {
+                Set(base.materials.indices)
+            } else if let geometry {
+                Set(scnSurfaceOwners.enumerated().compactMap { index, owner in
+                    guard let owner, owner === geometry || owner.isDescendant(of: geometry) else { return nil }
+                    return index
+                })
+            } else {
+                []
             }
-            self.scnNode?.geometry = g
-        } else if self.scnNode?.geometry != nil {
-            self.scnNode?.geometry = scnGeometry
+            if indices.isEmpty {
+                node.geometry = base
+            } else {
+                let highlighted = base.copy() as! SCNGeometry
+                highlighted.materials = base.materials.enumerated().map { index, material in
+                    guard indices.contains(index) else { return material }
+                    let copy = material.copy() as! SCNMaterial
+                    copy.emission.contents = OSColor.red
+                    copy.multiply.contents = OSColor(red: 1, green: 0.7, blue: 0.7, alpha: 1)
+                    return copy
+                }
+                node.geometry = highlighted
+            }
         }
         var selected = isSelected ? self : nil
         for child in children {
-            selected = child.select(with: scnNode, ancestorIsSelected: highlight) ?? selected
+            selected = child.select(with: geometry, ancestorIsSelected: highlight) ?? selected
         }
         return selected
     }
@@ -344,8 +372,9 @@ extension Geometry {
 
 private extension SCNHitTestResult {
     var isVisible: Bool {
-        let material = node.geometry.map { geometry in
-            geometry.materials[geometryIndex % geometry.materials.count]
+        let material = node.geometry.flatMap { geometry in
+            let materials = geometry.materials
+            return materials.isEmpty ? nil : materials[geometryIndex % materials.count]
         }
         return material.flatMap { Material($0)?.isVisible } ?? true
     }

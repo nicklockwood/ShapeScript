@@ -1463,9 +1463,11 @@ final class DocumentViewController: UIViewController, DocumentViewControllerProt
             return
         }
         let focus = root.childIsFocused
-        selectedGeometry = geometry
-            .selectionMenuPath(root: root)
-            .first { $0.isSelectableInSelectionMenu(focus: focus) }
+        selectedGeometry = if geometry.hasCSGSurface, geometry.isSelectableInSelectionMenu(focus: focus) {
+            geometry
+        } else {
+            geometry.selectionMenuPath(root: root).first { $0.isSelectableInSelectionMenu(focus: focus) }
+        }
     }
 
     private func toggleRendererKind() {
@@ -1732,7 +1734,7 @@ extension DocumentViewController {
                 self?.selectedGeometry = geometry
                 return
             }
-            self?.selectGeometry(geometry.scnNode)
+            self?.selectGeometry(geometry)
         }
     }
 }

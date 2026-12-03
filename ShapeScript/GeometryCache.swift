@@ -25,7 +25,7 @@ public final class GeometryCache: @unchecked Sendable {
     private let cacheCoordinationLock = NSLock()
     private var activeRefreshCount = 0
     private let pendingDiskWriteLock = NSLock()
-    private var pendingDiskWrites: [Key: Mesh?] = [:]
+    private var pendingDiskWrites: [Key: CachedMesh?] = [:]
     private var pendingDiskFlushScheduled = false
 
     init(
@@ -306,27 +306,31 @@ extension GeometryCache {
         let transform: Transform
         let flipped: Bool
         let children: [Key]
+        var tracksSurfaceOwners: Bool?
     }
 
     subscript(mesh geometry: Geometry) -> Mesh? {
-        let key = geometry.cacheKey
-        if let mesh = memoryCache.value(forKey: key)?.mesh {
-            return mesh.replacingMaterialIndexes(using: geometry.materialsByIndex)
-        }
-        guard let cachedMesh = diskCachedMesh(forKey: key) else {
-            return nil
-        }
-        return cachedMesh.mesh.replacingMaterialIndexes(using: geometry.materialsByIndex)
+        self[builtMesh: geometry]?.mesh
     }
 
-    func buildMesh(for geometry: Geometry, _ build: (Mesh?) -> Bool) -> Bool {
-        if let mesh = self[mesh: geometry] {
+    /// Retrieves the cached mesh and any surface owner indices, resolving the current materials.
+    subscript(builtMesh geometry: Geometry) -> CachedMesh? {
+        let key = geometry.cacheKey
+        guard var cached = memoryCache.value(forKey: key) ?? diskCachedMesh(forKey: key) else {
+            return nil
+        }
+        cached.mesh = cached.mesh.replacingMaterialIndexes(using: geometry.materialsByIndex)
+        return cached
+    }
+
+    func buildMesh(for geometry: Geometry, _ build: (CachedMesh?) -> Bool) -> Bool {
+        if let mesh = self[builtMesh: geometry] {
             return build(mesh)
         }
 
         let start = CFAbsoluteTimeGetCurrent()
         let succeeded = build(nil)
-        if succeeded, let mesh = geometry.cachedMesh {
+        if succeeded, let mesh = geometry.builtMesh {
             storeBuiltMesh(
                 mesh,
                 for: geometry,
@@ -350,12 +354,12 @@ extension GeometryCache {
         }
     }
 
-    func applyDiskWrites(_ writes: [Key: Mesh?]) {
+    func applyDiskWrites(_ writes: [Key: CachedMesh?]) {
         guard let diskCache, !writes.isEmpty else {
             return
         }
         for (key, mesh) in writes {
-            try? diskCache.setValue(mesh.map(CachedMesh.init), forKey: key)
+            try? diskCache.setValue(mesh, forKey: key)
         }
         postDiskUsageDidChange()
     }
@@ -392,9 +396,9 @@ private extension Mesh {
 }
 
 private extension GeometryCache {
-    func storeBuiltMesh(_ mesh: Mesh, for geometry: Geometry, elapsedTime: TimeInterval) {
+    func storeBuiltMesh(_ mesh: CachedMesh, for geometry: Geometry, elapsedTime: TimeInterval) {
         let cachedMeshValue = setMemoryMesh(mesh, for: geometry)
-        if shouldStorePersistentMesh(cachedMeshValue, elapsedTime: elapsedTime) {
+        if shouldStorePersistentMesh(cachedMeshValue.mesh, elapsedTime: elapsedTime) {
             setPendingDiskWrite(cachedMeshValue, forKey: geometry.cacheKey)
         } else {
             cacheCoordinationLock.lock()
@@ -407,11 +411,12 @@ private extension GeometryCache {
         }
     }
 
-    func setMemoryMesh(_ mesh: Mesh, for geometry: Geometry) -> Mesh {
+    func setMemoryMesh(_ mesh: CachedMesh, for geometry: Geometry) -> CachedMesh {
         let key = geometry.cacheKey
-        let cachedMeshValue = mesh.replacingMaterialsWithIndexes(using: geometry.indexesByMaterial)
+        var cachedMeshValue = mesh
+        cachedMeshValue.mesh = mesh.mesh.replacingMaterialsWithIndexes(using: geometry.indexesByMaterial)
         memoryCache.setValue(
-            CachedMesh(cachedMeshValue),
+            cachedMeshValue,
             forKey: key,
             cost: cachedMeshValue.estimatedCacheCost
         )
@@ -440,12 +445,12 @@ private extension GeometryCache {
         memoryCache.setValue(
             cachedMesh,
             forKey: key,
-            cost: cachedMesh.mesh.estimatedCacheCost
+            cost: cachedMesh.estimatedCacheCost
         )
         return cachedMesh
     }
 
-    func setPendingDiskWrite(_ mesh: Mesh?, forKey key: Key) {
+    func setPendingDiskWrite(_ mesh: CachedMesh?, forKey key: Key) {
         guard let diskCache else {
             return
         }
@@ -466,7 +471,7 @@ private extension GeometryCache {
         }
     }
 
-    func removePendingDiskWrites() -> [Key: Mesh?] {
+    func removePendingDiskWrites() -> [Key: CachedMesh?] {
         pendingDiskWriteLock.lock()
         defer { pendingDiskWriteLock.unlock() }
         let writes = pendingDiskWrites
@@ -502,8 +507,50 @@ struct CachedMesh: Codable {
     var version: SemanticVersion = ShapeScript.version
     var mesh: Mesh
 
-    init(_ mesh: Mesh) {
+    /// The index into `Geometry.csgSurfaceOperands` for each polygon, or `-1` for an unassigned polygon.
+    /// Nil means the mesh was built without tracking surface ownership.
+    let surfaceOwners: [Int]?
+
+    init(_ mesh: Mesh, surfaceOwners: [Int]? = nil) {
         self.mesh = mesh
+        self.surfaceOwners = surfaceOwners
+    }
+
+    /// The estimated size of the cached mesh and its owner indices in bytes.
+    var estimatedCacheCost: Int {
+        mesh.estimatedCacheCost + (surfaceOwners?.count ?? 0) * MemoryLayout<Int>.stride
+    }
+
+    /// A copy with the source operand included in the material of each owned polygon.
+    /// Returns nil when the mesh has no surface owner indices.
+    var meshWithSurfaceMaterials: Mesh? {
+        guard let surfaceOwners, !surfaceOwners.isEmpty else { return nil }
+        var owners = surfaceOwners.makeIterator()
+        return mesh.mapPolygons { polygon in
+            guard let owner = owners.next(), owner >= 0 else { return polygon }
+            return polygon.withMaterial(CSGSurfaceMaterial(owner: owner, material: polygon.material))
+        }
+    }
+
+    /// The mesh polygons grouped by source operand, in operand index order.
+    var surfaceParts: [(owner: Int, mesh: Mesh)] {
+        guard let surfaceOwners else { return [] }
+        var polygonsByOwner = [Int: [Polygon]]()
+        for (polygon, owner) in zip(mesh.polygons, surfaceOwners) {
+            polygonsByOwner[owner, default: []].append(polygon)
+        }
+        return polygonsByOwner.keys.sorted().map { ($0, Mesh(polygonsByOwner[$0] ?? [])) }
+    }
+
+    /// Unique wireframe edges grouped by source operand.
+    /// A shared edge is assigned to the first part that contains it.
+    var surfaceEdges: [(owner: Int, edges: Set<LineSegment>)] {
+        var seen = Set<LineSegment>()
+        return surfaceParts.compactMap { part in
+            let edges = part.mesh.uniqueEdges.subtracting(seen)
+            seen.formUnion(edges)
+            return edges.isEmpty ? nil : (part.owner, edges)
+        }
     }
 
     init(from decoder: Decoder) throws {
@@ -518,17 +565,36 @@ struct CachedMesh: Codable {
         }
         self.mesh = try container.decode(Mesh.self, forKey: .mesh)
             .decodingCachedMaterials()
+        let owners = try container.decodeIfPresent([Int].self, forKey: .surfaceOwners)
+        guard owners == nil || owners?.count == mesh.polygons.count else {
+            throw DecodingError.dataCorruptedError(
+                forKey: .surfaceOwners,
+                in: container,
+                debugDescription: "Surface owner count does not match the mesh"
+            )
+        }
+        self.surfaceOwners = owners
     }
 
     func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(version, forKey: .version)
-        try container.encode(mesh.encodingCachedMaterials(), forKey: .mesh)
+        let encoded = try mesh.encodingCachedMaterials()
+        try container.encode(encoded, forKey: .mesh)
+        if let surfaceOwners {
+            // Mesh encoding groups polygons by material. Encode the owners in the same order.
+            var byMaterial = [Polygon.Material?: [Int]]()
+            for (polygon, owner) in zip(encoded.polygons, surfaceOwners) {
+                byMaterial[polygon.material, default: []].append(owner)
+            }
+            try container.encode(encoded.materials.flatMap { byMaterial[$0] ?? [] }, forKey: .surfaceOwners)
+        }
     }
 
     private enum CodingKeys: CodingKey {
         case version
         case mesh
+        case surfaceOwners
     }
 }
 
