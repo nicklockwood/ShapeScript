@@ -102,8 +102,8 @@ final class SelectionTests: XCTestCase {
         XCTAssertTrue(scene.build { false })
         let root = scene.geometry
         let union = try XCTUnwrap(root.children.first)
-        let operands = union.csgSurfaceOperands
-        XCTAssertEqual(operands.map(\.hasCSGSurface), [true, true, false])
+        let operands = union.surfaceOperands
+        XCTAssertEqual(operands.map(\.hasExposedSurface), [true, true, false])
 
         var wireframe = Scene.OutputOptions.default
         wireframe.wireframe = true
@@ -154,6 +154,86 @@ final class SelectionTests: XCTestCase {
             XCTAssertNil(root.select(with: nil))
             XCTAssertTrue(rendered.geometry === base)
         }
+    }
+
+    func testNestedUnionsUseTheOwnersOfTheFinalExterior() throws {
+        let document = try document(for: """
+        union {
+            cube {
+                position 2 0 0
+                size 2
+            }
+            group {
+                position 0.25 0 0
+                union {
+                    cube { position 2 0 0 }
+                    cube { size 2 }
+                }
+            }
+        }
+        """)
+        let root = document.geometry
+        let union = try XCTUnwrap(root.children.first)
+        let nested = try XCTUnwrap(union.children.last?.children.first)
+        let covered = try XCTUnwrap(nested.children.first)
+        let exposed = try XCTUnwrap(nested.children.last)
+        XCTAssertTrue(root.build { false })
+        XCTAssertEqual(nested.builtMesh?.surfaceParts.map(\.owner), [0, 1])
+        XCTAssertEqual(union.surfaceOperands.map(\.hasExposedSurface), [true, false, true])
+        XCTAssertTrue(nested.hasExposedSurface)
+        XCTAssertFalse(covered.isSelectableInSelectionMenu(focus: false))
+        XCTAssertTrue(exposed.isSelectableInSelectionMenu(focus: false))
+        XCTAssertEqual(
+            flattenedSelectionMenuEntries(for: document).map(\.geometry.type.logDescription),
+            ["union", "cube", "group", "union", "cube"]
+        )
+
+        root.scnBuild(with: .default)
+        let sceneNode = SCNNode(root)
+        let node = try XCTUnwrap(sceneNode.childNodes.first)
+        let index = try XCTUnwrap(union.scnSurfaceOwners.firstIndex { $0 === exposed })
+        let path = union.selectionPath(at: index, root: root)
+        XCTAssertTrue(path.first === exposed)
+        XCTAssertTrue(path.contains { $0 === nested })
+        XCTAssertTrue(root.select(with: nested) === nested)
+        XCTAssertFalse(node.geometry?.materials[index] === union.scnGeometry.materials[index])
+    }
+
+    func testDifferenceOfUnionsPicksBothBaseAndCutSurfaces() throws {
+        let scene = try Scene(csgString: """
+        difference() {
+            union() {
+                cube([4,4,2]);
+                translate([6,0,0]) cube([4,4,2]);
+            }
+            union() {
+                translate([1,1,-1]) cube([2,2,4]);
+                translate([7,1,-1]) cube([2,2,4]);
+                translate([20,1,-1]) cube([2,2,4]);
+            }
+        }
+        """, isCancelled: { false })
+        XCTAssertTrue(scene.build { false })
+        let root = scene.geometry
+        let difference = try XCTUnwrap(root.children.first?.children.first)
+        let operands = difference.surfaceOperands
+        let built = try XCTUnwrap(difference.builtMesh)
+        XCTAssertEqual(operands.map(\.hasExposedSurface), [true, true, true, true, false])
+        XCTAssertEqual(built.mesh.signedVolume, 48, accuracy: 1e-8)
+        XCTAssertTrue(built.mesh.isWatertight)
+        XCTAssertEqual(built.surfaceParts.dropFirst(2).map(\.mesh.bounds), [
+            Bounds([1, 1, 0], [3, 3, 2]), Bounds([7, 1, 0], [9, 3, 2]),
+        ])
+
+        scene.scnBuild(with: .default)
+        let node = SCNNode(root)
+        XCTAssertNotNil(node.childNodes.first)
+        for operand in operands.prefix(4) {
+            let element = try XCTUnwrap(difference.scnSurfaceOwners.firstIndex { $0 === operand })
+            XCTAssertTrue(difference.selectionPath(at: element, root: root).first === operand)
+            XCTAssertTrue(root.select(with: operand) === operand)
+        }
+        XCTAssertFalse(operands[4].isSelectableInSelectionMenu(focus: false))
     }
 
     private func document(for source: String) throws -> SelectionMockDocument {
@@ -299,33 +379,30 @@ final class SelectionTests: XCTestCase {
         XCTAssertEqual(entries.map(\.isSelectable), [true, true, false])
     }
 
-    func testDebugOperandDoesNotMakeSiblingsSelectable() throws {
-        for operation in ["union", "difference", "intersection", "xor", "stencil"] {
-            let document = try document(for: "\(operation) { cube\ndebug sphere }")
-            XCTAssertTrue(document.geometry.build { false })
-            let entries = flattenedSelectionMenuEntries(for: document)
-            XCTAssertEqual(entries.map(\.geometry.type.logDescription), [operation, "sphere"])
-            let parent = try XCTUnwrap(document.geometry.children.first)
-            let contextEntries = document.selectionMenuEntries(for: [parent] + parent.children)
-            XCTAssertEqual(contextEntries.count, 1)
-            XCTAssertEqual(contextEntries[0].children.map(\.geometry.type.logDescription), ["sphere"])
-            XCTAssertFalse(parent.children[0].isSelectableInSelectionMenu(focus: false))
-            XCTAssertTrue(parent.children[1].isSelectableInSelectionMenu(focus: false))
-        }
+    func testDebugOperandCanBeSelectedWithoutContributingFaces() throws {
+        let document = try document(for: "difference { cube\ndebug sphere { position 3 0 0 } }")
+        XCTAssertTrue(document.geometry.build { false })
+        let parent = try XCTUnwrap(document.geometry.children.first)
+        XCTAssertEqual(parent.children.map(\.hasExposedSurface), [true, false])
+        let entries = flattenedSelectionMenuEntries(for: document)
+        XCTAssertEqual(entries.map(\.geometry.type.logDescription), ["difference", "cube", "sphere"])
     }
 
-    func testBuiltBooleanOperationsHaveNoSubmenuForConsumedChildren() throws {
-        for operation in ["union", "difference", "intersection", "xor", "stencil"] {
-            let document = try document(for: "\(operation) { cube\nsphere }")
+    func testBooleanMenusOnlyIncludeOperandsWithExposedFaces() throws {
+        for (operation, expected) in [
+            ("difference", ["cube", "sphere"]), ("intersection", ["sphere"]),
+            ("xor", ["cube", "sphere"]), ("stencil", ["cube"]), ("hull", []),
+        ] {
+            let document = try document(for: "\(operation) { cube\nsphere { size 0.5 } }")
             XCTAssertTrue(document.geometry.build { false })
             let entry = try XCTUnwrap(document.selectionMenuEntries.first)
             XCTAssertTrue(entry.isSelectable)
-            XCTAssertTrue(entry.children.isEmpty, operation)
+            XCTAssertEqual(entry.children.map(\.geometry.type.logDescription), expected, operation)
             let contextEntries = document.selectionMenuEntries(
                 for: [entry.geometry] + entry.geometry.children
             )
             XCTAssertEqual(contextEntries.count, 1, operation)
-            XCTAssertTrue(contextEntries[0].children.isEmpty, operation)
+            XCTAssertEqual(contextEntries[0].children.map(\.geometry.type.logDescription), expected, operation)
         }
     }
 

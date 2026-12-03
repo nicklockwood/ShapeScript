@@ -701,7 +701,7 @@ extension Geometry {
         if type == .group {
             return !isHidden && children.contains { $0.isSelectableInSelectionMenu(focus: focus) }
         }
-        return isSelectable(focus: focus) && (hasCSGSurface || isRenderedInScene(focus: focus))
+        return isSelectable(focus: focus) && (hasExposedSurface || isRenderedInScene(focus: focus))
     }
 
     func selectionMenuPath(root: Geometry) -> [Geometry] {
@@ -735,7 +735,7 @@ private extension Geometry {
         if type == .group {
             return children.contains { $0.isNormallySelectableInSelectionMenu }
         }
-        return hasCSGSurface || isRenderedInScene(focus: false, includeHidden: true)
+        return hasExposedSurface || isRenderedInScene(focus: false, includeHidden: true)
     }
 
     var isVisibleInSelectionMenu: Bool {

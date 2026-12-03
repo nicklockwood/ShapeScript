@@ -54,7 +54,7 @@ public struct RealityKitEntityDescriptor: @unchecked Sendable {
     let debug: Bool
     let options: Scene.OutputOptions
 
-    /// The source operand and its index when this descriptor represents part of an implicit union.
+    /// The source operand and its index when this descriptor represents part of a container mesh.
     var surfaceOwner: (index: Int, geometry: Geometry)?
 
     /// Whether the rendered mesh contains materials that need environment lighting.
@@ -264,8 +264,8 @@ private extension Geometry {
         if focus, !isFocused {
             return descriptors
         }
-        if let builtMesh, builtMesh.surfaceOwners != nil, !builtMesh.mesh.isEmpty {
-            let operands = csgSurfaceOperands
+        if options.selectsSurfaceOperands, let builtMesh, builtMesh.surfaceOwners != nil, !builtMesh.mesh.isEmpty {
+            let operands = surfaceOperands
             let parts: [(owner: Int, mesh: Mesh)] = if options.wireframe {
                 builtMesh.surfaceEdges.map { part in
                     let width = options.wireframeLineWidth > 0 ? options.wireframeLineWidth : options.lineWidth / 2
@@ -429,7 +429,7 @@ private struct RealityKitDataKey: Hashable, Sendable {
     var options: Scene.OutputOptions
     var vertexColors = false
 
-    /// The operand index when caching resources for one part of an implicit union.
+    /// The operand index when caching resources for one part of a container mesh.
     var surfaceOwner: Int?
 }
 

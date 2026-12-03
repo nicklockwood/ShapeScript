@@ -749,6 +749,32 @@ final class GeometryTests: XCTestCase {
         XCTAssertEqual(geometry.cachedMesh?.bounds.min, [-2.5, -0.5, -0.5])
         XCTAssertEqual(geometry.cachedMesh?.bounds.max, [3, 1, 0.5])
         XCTAssertGreaterThan(geometry.volume { false }, 2.7)
+        XCTAssertEqual(geometry.surfaceOperands.map(\.hasExposedSurface), [true, true, true])
+    }
+
+    func testStencilKeepsTheOwnersOfRecoloredFaces() throws {
+        let scene = try evaluate(parse("""
+        stencil {
+            union {
+                cube
+                cube { position 2 0 0 }
+            }
+            cube {
+                size 4 0.5 4
+                position 1 0 0
+                color red
+            }
+        }
+        """), delegate: nil)
+        XCTAssertTrue(scene.build { false })
+        let stencil = try XCTUnwrap(scene.children.first)
+        let parts = try XCTUnwrap(stencil.builtMesh?.surfaceParts)
+        XCTAssertEqual(stencil.surfaceOperands.map(\.hasExposedSurface), [true, true, false])
+        XCTAssertEqual(parts.map(\.owner), [0, 1])
+        for part in parts {
+            XCTAssertEqual(part.mesh.signedVolume, 1, accuracy: 1e-8)
+            XCTAssertTrue(part.mesh.materials.contains { ($0 as? Material)?.color == .red })
+        }
     }
 
     // MARK: Render progress

@@ -15,15 +15,18 @@ import RealityKit
 import XCTest
 
 final class RealityKitGeometryTests: XCTestCase {
-    @MainActor func testImplicitUnionEntitiesIdentifyExposedOperands() throws {
+    @MainActor func testExplicitUnionEntitiesIdentifyExposedOperands() throws {
         let scene = try Scene(csgString: """
-        cube(2);
-        translate([1,0,0]) cube(2);
-        translate([0.5,0.5,0.5]) cube(0.5);
+        union() {
+            cube(2);
+            translate([1,0,0]) cube(2);
+            translate([0.5,0.5,0.5]) cube(0.5);
+        }
         """, isCancelled: { false })
         XCTAssertTrue(scene.build { false })
-        let union = try XCTUnwrap(scene.children.first)
-        let operands = union.csgSurfaceOperands
+        let union = try XCTUnwrap(scene.children.first?.children.first)
+        XCTAssertEqual(union.type, .union)
+        let operands = union.surfaceOperands
         var wireframe = Scene.OutputOptions.default
         wireframe.wireframe = true
         for options in [.default, wireframe] {
@@ -466,10 +469,12 @@ final class RealityKitGeometryTests: XCTestCase {
         """, isCancelled: { false })
         XCTAssertTrue(scene.build { false })
         let descriptors = scene.realityKitEntityDescriptors()
-        XCTAssertEqual(descriptors.count, 2)
-        XCTAssertEqual(descriptors.filter(\.debug).count, 1)
-        XCTAssertTrue(descriptors.filter(\.debug).allSatisfy(\.geometry.debug))
-        XCTAssertEqual(descriptors.filter { !$0.debug }.first?.geometry.type, .difference)
+        let visible = descriptors.filter { !$0.debug }
+        let overlays = descriptors.filter(\.debug)
+        XCTAssertEqual(visible.count, 3)
+        XCTAssertTrue(visible.allSatisfy { $0.geometry.type == .difference })
+        XCTAssertEqual(overlays.count, 1)
+        XCTAssertTrue(overlays.allSatisfy(\.geometry.debug))
         let debugMesh = try XCTUnwrap(descriptors.first(where: \.debug)?.mesh)
         let expected = try XCTUnwrap(Scene.OutputOptions.default.debugMaterial)
         XCTAssertNil(expected.glow)

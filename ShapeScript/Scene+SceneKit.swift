@@ -29,7 +29,7 @@ private extension SCNGeometry {
 
     convenience init(_ mesh: Mesh, for geometry: Geometry, writesToDepthBuffer: Bool) {
         self.init(mesh, materialLookup: {
-            let sourceMaterial = ($0 as? CSGSurfaceMaterial)?.material ?? $0
+            let sourceMaterial = ($0 as? OperandSurfaceMaterial)?.material ?? $0
             let material = sourceMaterial as? Material ?? geometry.material
             return SCNMaterial(
                 material,
@@ -169,6 +169,9 @@ public extension Scene {
         /// Internal rendering state inherited by background overlay descendants.
         fileprivate var isBackground = false
 
+        /// Whether rendered surfaces can be picked and highlighted by source operand.
+        public var selectsSurfaceOperands = true
+
         /// Should mesh be drawn using wireframe
         public var wireframe: Bool = false
 
@@ -245,12 +248,12 @@ public extension Geometry {
         }
     }
 
-    /// The source operand of each SceneKit geometry element of an implicit CSG union.
+    /// The source operand of each SceneKit geometry element of a container mesh.
     /// Use `SCNHitTestResult.geometryIndex` to look up the operand. Entries can be nil,
     /// and the array is empty when the rendered geometry has no ownership information.
     var scnSurfaceOwners: [Geometry?] {
         guard let indices = scnGeometry.surfaceOwnerIndices else { return [] }
-        let operands = csgSurfaceOperands
+        let operands = surfaceOperands
         return indices.map { operands.indices.contains($0) ? operands[$0] : nil }
     }
 
@@ -358,7 +361,7 @@ private extension Geometry {
                 material.lightingModel = .constant
                 material.diffuse.contents = OSColor(options.lineColor)
                 let wireframe: SCNGeometry
-                let parts = builtMesh.surfaceEdges
+                let parts = options.selectsSurfaceOperands ? builtMesh.surfaceEdges : []
                 if options.wireframeLineWidth > 0 {
                     if parts.isEmpty {
                         wireframe = SCNGeometry(.stroke(mesh.uniqueEdges, width: options.wireframeLineWidth, detail: 3))
@@ -376,7 +379,7 @@ private extension Geometry {
                 scnData[key] = wireframe
                 scnGeometry = wireframe
             } else {
-                let renderMesh = builtMesh.meshWithSurfaceMaterials
+                let renderMesh = options.selectsSurfaceOperands ? builtMesh.meshWithSurfaceMaterials : nil
                 let geometry: SCNGeometry
                 if let material = overlayMaterial {
                     let m = SCNMaterial(material, isOpaque: false)
@@ -390,7 +393,8 @@ private extension Geometry {
                         writesToDepthBuffer: writesToDepthBuffer
                     )
                 }
-                geometry.surfaceOwnerIndices = renderMesh?.materials.map { ($0 as? CSGSurfaceMaterial)?.owner ?? -1 }
+                geometry.surfaceOwnerIndices = renderMesh?.materials
+                    .map { ($0 as? OperandSurfaceMaterial)?.owner ?? -1 }
                 scnData[key] = geometry
                 scnGeometry = geometry
             }

@@ -507,7 +507,7 @@ struct CachedMesh: Codable {
     var version: SemanticVersion = ShapeScript.version
     var mesh: Mesh
 
-    /// The index into `Geometry.csgSurfaceOperands` for each polygon, or `-1` for an unassigned polygon.
+    /// The index into `Geometry.surfaceOperands` for each polygon, or `-1` for an unassigned polygon.
     /// Nil means the mesh was built without tracking surface ownership.
     let surfaceOwners: [Int]?
 
@@ -528,7 +528,7 @@ struct CachedMesh: Codable {
         var owners = surfaceOwners.makeIterator()
         return mesh.mapPolygons { polygon in
             guard let owner = owners.next(), owner >= 0 else { return polygon }
-            return polygon.withMaterial(CSGSurfaceMaterial(owner: owner, material: polygon.material))
+            return polygon.withMaterial(OperandSurfaceMaterial(owner: owner, material: polygon.material))
         }
     }
 

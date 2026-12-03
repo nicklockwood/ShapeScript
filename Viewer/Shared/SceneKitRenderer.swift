@@ -320,14 +320,15 @@ extension Geometry {
     /// If the element has a source operand, it comes first, followed by its ancestors in menu order.
     func selectionPath(at geometryIndex: Int, root: Geometry) -> [Geometry] {
         let owners = scnSurfaceOwners
-        if owners.indices.contains(geometryIndex), let owner = owners[geometryIndex] {
+        if owners.indices.contains(geometryIndex) {
+            let owner = owners[geometryIndex] ?? self
             let path = owner.selectionMenuPath(root: root)
             return [owner] + path.dropLast()
         }
         return selectionMenuPath(root: root)
     }
 
-    /// Highlights the selected geometry and its descendants, including their exposed faces in implicit unions.
+    /// Highlights the selected geometry and its descendants, including their exposed faces in container meshes.
     /// Pass nil to clear the highlight. Returns the selected geometry if found in this subtree.
     func select(with geometry: Geometry?) -> Geometry? {
         select(with: geometry, ancestorIsSelected: false)

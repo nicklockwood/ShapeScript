@@ -1463,7 +1463,7 @@ final class DocumentViewController: UIViewController, DocumentViewControllerProt
             return
         }
         let focus = root.childIsFocused
-        selectedGeometry = if geometry.hasCSGSurface, geometry.isSelectableInSelectionMenu(focus: focus) {
+        selectedGeometry = if geometry.hasExposedSurface, geometry.isSelectableInSelectionMenu(focus: focus) {
             geometry
         } else {
             geometry.selectionMenuPath(root: root).first { $0.isSelectableInSelectionMenu(focus: focus) }

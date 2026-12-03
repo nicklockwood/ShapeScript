@@ -24,8 +24,8 @@ private struct GeometryBuildProgressPlan {
 }
 
 /// Kept on polygons during clipping so newly split faces retain their source operand.
-struct CSGSurfaceMaterial: Hashable {
-    /// The index of the source operand in the implicit union.
+struct OperandSurfaceMaterial: Hashable {
+    /// The index of the source operand in the container.
     let owner: Int
 
     /// The polygon material to restore after clipping.
@@ -197,7 +197,7 @@ public final class Geometry: Hashable, @unchecked Sendable {
     private let meshLock: NSLock = .init()
     private var _builtMesh: CachedMesh?
 
-    /// The operands that contributed faces to the stored union mesh.
+    /// The operands that contributed faces to the stored mesh and their ancestors within it.
     private var surfaceOperandIDs = Set<ObjectIdentifier>()
 
     /// The locally stored mesh and its optional surface owner indices.
@@ -211,9 +211,14 @@ public final class Geometry: Hashable, @unchecked Sendable {
         set {
             let operands = newValue?.surfaceOwners.map { owners -> Set<ObjectIdentifier> in
                 let indices = Set(owners)
-                return Set(csgSurfaceOperands.enumerated().compactMap { index, operand in
-                    indices.contains(index) ? ObjectIdentifier(operand) : nil
-                })
+                var result = Set<ObjectIdentifier>()
+                for (index, operand) in surfaceOperands.enumerated() where indices.contains(index) {
+                    var node: Geometry? = operand
+                    while let current = node, current !== self, result.insert(ObjectIdentifier(current)).inserted {
+                        node = current.parent
+                    }
+                }
+                return result
             } ?? []
             meshLock.lock()
             defer { meshLock.unlock() }
@@ -577,7 +582,7 @@ public final class Geometry: Hashable, @unchecked Sendable {
             transform: .identity,
             flipped: transform.isFlipped,
             children: childKeys,
-            tracksSurfaceOwners: type.implicitUnion ? true : nil
+            tracksSurfaceOwners: operation.tracksSurfaceOwners && !visibleChildren.isEmpty ? true : nil
         )
 
         // Compute the overestimated, non-transformed bounds
@@ -623,18 +628,17 @@ public final class Geometry: Hashable, @unchecked Sendable {
 }
 
 public extension Geometry {
-    /// Whether this operand contributes visible faces to an implicit CSG union.
-    /// Returns false until the union mesh has been built or loaded from the cache.
-    var hasCSGSurface: Bool {
+    /// Whether this geometry or its operands contribute faces to a rendered container mesh.
+    var hasExposedSurface: Bool {
+        let id = ObjectIdentifier(self)
         var ancestor = parent
         while let geometry = ancestor {
-            if geometry.implicitUnion {
+            if geometry.operation.tracksSurfaceOwners {
                 geometry.meshLock.lock()
-                let contains = geometry.surfaceOperandIDs.contains(ObjectIdentifier(self))
+                let contains = geometry.surfaceOperandIDs.contains(id)
                 geometry.meshLock.unlock()
-                return contains
+                if contains, geometry.isRenderedInScene(focus: false) { return true }
             }
-            guard geometry.type == .group else { return false }
             ancestor = geometry.parent
         }
         return false
@@ -1202,11 +1206,13 @@ extension Geometry {
         return operation.isLeaf
     }
 
-    /// The visible operands in source order, expanding groups and treating each Boolean result as one operand.
+    /// The visible operands in source order, expanding groups and containers that retain ownership.
     /// Surface owner indices refer to positions in this array.
-    var csgSurfaceOperands: [Geometry] {
+    var surfaceOperands: [Geometry] {
         visibleChildren.flatMap { child -> [Geometry] in
-            child.type.isGroup ? child.csgSurfaceOperands : [child]
+            if case .group = child.type { return child.surfaceOperands }
+            guard child.type.tracksSurfaceOwners, !child.visibleChildren.isEmpty else { return [child] }
+            return child.type.canOwnGeneratedFaces ? [child] + child.surfaceOperands : child.surfaceOperands
         }
     }
 
@@ -1267,6 +1273,26 @@ private extension GeometryType {
         return false
     }
 
+    /// The mesh builders that retain the source of individual polygons.
+    var tracksSurfaceOwners: Bool {
+        switch self {
+        case .union, .difference, .intersection, .xor, .stencil, .mesh, .extrude([], _), .lathe([], _), .fill([]):
+            true
+        default:
+            false
+        }
+    }
+
+    /// Whether this container can contribute faces of its own to an enclosing mesh.
+    var canOwnGeneratedFaces: Bool {
+        switch self {
+        case .mesh, .extrude, .lathe, .fill:
+            true
+        default:
+            false
+        }
+    }
+
     var usesMaterialInMeshGeneration: Bool {
         switch self {
         case let .extrude(_, options) where options.along.count == 1:
@@ -1300,13 +1326,6 @@ private extension GeometryType {
 }
 
 private extension Collection<Geometry> {
-    /// Computes the union of the geometries in the collection and all their descendents
-    /// The cache is neither checked nor updated. Only already-built meshes are included in the union result
-    /// - Note: Results include both material (if specified) and transform
-    func flattened(with material: Material?, _ isCancelled: @escaping Euclid.CancellationHandler) -> [Mesh] {
-        compactMap { isCancelled() ? nil : $0.flattened(with: material, isCancelled) }
-    }
-
     /// Returns the meshes of the geometries in the collection and all their descendents
     /// The cache is neither checked nor updated. Only already-built meshes are returned
     /// - Note: Results include both material (if specified) and transform
@@ -1823,25 +1842,11 @@ private extension Geometry {
         }
     }
 
-    /// Computes the union of the meshes of the descendents of the receiver
-    /// The cache is neither checked nor updated. Only already-built meshes are included in the union result
-    /// - Note: Includes the receiver's material but not its transform
-    func flattenedChildren(_ isCancelled: @escaping CancellationHandler) -> [Mesh] {
-        visibleChildren.flattened(with: material, isCancelled)
-    }
-
     /// Returns a merged mesh for all of the descendents of the receiver
     /// The cache is neither checked nor updated. Only already-built meshes are returned
     /// - Note: Does not include the material or transform of the receiver
     func mergedChildren(_ isCancelled: @escaping CancellationHandler) -> Mesh {
         visibleChildren.merged(isCancelled)
-    }
-
-    /// Computes the union of the meshes of the first child of the receiver
-    /// The cache is neither checked nor updated. Only already-built meshes are included in the union result
-    /// - Note: Includes the receiver's material but not its transform
-    func flattenedFirstChild(_ isCancelled: @escaping CancellationHandler) -> Mesh {
-        visibleChildren.first.map { $0.flattened(with: self.material, isCancelled) } ?? .empty
     }
 
     /// Returns the meshes of the receivers children and their descendents
@@ -1881,22 +1886,36 @@ private extension Geometry {
 
     /// Returns built operand meshes with their source indices attached to each polygon.
     /// - Note: Includes the receiver's transform and resolves materials against `parentMaterial`.
-    private func csgSurfaceMeshes(
+    private func surfaceMeshes(
         with parentMaterial: Material,
         owners: [ObjectIdentifier: Int],
         _ isCancelled: @escaping CancellationHandler
     ) -> [Mesh] {
+        guard !isHidden, !isBackground, !isCancelled() else { return [] }
+        let ownIndex = owners[ObjectIdentifier(self)] ?? -1
+        if let builtMesh, let indices = builtMesh.surfaceOwners {
+            let remappedOwners = surfaceOperands.map { owners[ObjectIdentifier($0)] ?? -1 }
+            var indices = indices.makeIterator()
+            let defaultMaterial: Polygon.Material? = parentMaterial == material ? nil : AnyHashable(material)
+            return [builtMesh.mesh.mapPolygons { polygon in
+                let index = indices.next() ?? -1
+                let owner = remappedOwners.indices.contains(index) ? remappedOwners[index] : ownIndex
+                return polygon.withMaterial(OperandSurfaceMaterial(
+                    owner: owner,
+                    material: polygon.material ?? defaultMaterial
+                ))
+            }.transformed(by: transform)]
+        }
         guard case .group = type else {
-            guard let owner = owners[ObjectIdentifier(self)], !isCancelled() else { return [] }
             return meshes(with: parentMaterial, isCancelled).map { mesh in
-                mesh.mapPolygons { $0.withMaterial(CSGSurfaceMaterial(owner: owner, material: $0.material)) }
+                mesh.mapPolygons { $0.withMaterial(OperandSurfaceMaterial(owner: ownIndex, material: $0.material)) }
             }
         }
-        return visibleChildren.flatMap { $0.csgSurfaceMeshes(with: material, owners: owners, isCancelled) }.map {
+        return visibleChildren.flatMap { $0.surfaceMeshes(with: material, owners: owners, isCancelled) }.map {
             let mesh = $0.transformed(by: transform)
             guard parentMaterial != material else { return mesh }
             return mesh.mapPolygons { polygon in
-                guard var surface = polygon.material as? CSGSurfaceMaterial,
+                guard var surface = polygon.material as? OperandSurfaceMaterial,
                       surface.material == nil else { return polygon }
                 surface.material = material
                 return polygon.withMaterial(surface)
@@ -2092,6 +2111,18 @@ private extension Geometry {
         let meshBuildFraction = 0.85
         let meshRepairFraction = 0.97
         var trackedMesh: Mesh?
+        let owners = operation.tracksSurfaceOwners ? Dictionary(surfaceOperands.enumerated().map {
+            (ObjectIdentifier($0.element), $0.offset)
+        }, uniquingKeysWith: { first, _ in first }) : [:]
+
+        func operandMeshes(_ operand: Geometry) -> [Mesh] {
+            operand.surfaceMeshes(with: material, owners: owners, isCancelled)
+        }
+
+        func operandMesh(_ operand: Geometry) -> Mesh {
+            .union(operandMeshes(operand), isCancelled: isCancelled)
+        }
+
         func reportMeshBuild(_ fraction: Double) {
             progress.reportUnitProgress(fraction * meshBuildFraction)
         }
@@ -2331,18 +2362,15 @@ private extension Geometry {
                 sum = union(sums) { reportMeshBuild(sumFraction + (1 - sumFraction) * $0) }
             }
             cachedMesh = sum.vertexColorsToMaterial(material: material).replacing(material, with: nil)
-        case .union where implicitUnion:
+        case .union:
             let children = visibleChildren
-            let owners = Dictionary(csgSurfaceOperands.enumerated().map {
-                (ObjectIdentifier($0.element), $0.offset)
-            }, uniquingKeysWith: { first, _ in first })
             let meshes = children.enumerated().flatMap { index, child in
-                let meshes = child.csgSurfaceMeshes(with: material, owners: owners, isCancelled)
+                let meshes = implicitUnion ? operandMeshes(child) : [operandMesh(child)]
                 if !isCancelled() { reportMeshBuild(0.2 * Double(index + 1) / Double(children.count)) }
                 return meshes
             }
             trackedMesh = union(meshes) { reportMeshBuild(0.2 + 0.8 * $0) }
-        case .union, .lathe, .extrude, .fill:
+        case .lathe, .extrude, .fill:
             let children = visibleChildren
             let meshes = children.enumerated().compactMap { index, child -> Mesh? in
                 defer {
@@ -2352,7 +2380,7 @@ private extension Geometry {
                 }
                 let paths = child.paths(pretransformed: true)
                 guard !paths.isEmpty else {
-                    return child.flattened(with: material, isCancelled)
+                    return operandMesh(child)
                 }
                 let builderType: GeometryType
                 switch type {
@@ -2363,7 +2391,7 @@ private extension Geometry {
                      .circle, .square, .text, .path, .mesh, .camera, .light,
                      .loft, .hull, .minkowski, .union, .difference,
                      .intersection, .xor, .stencil:
-                    return child.flattened(with: material, isCancelled)
+                    return operandMesh(child)
                 }
                 let builder = Geometry(
                     type: builderType,
@@ -2380,22 +2408,34 @@ private extension Geometry {
                     builder.children.forEach { $0.cache = cache }
                 }
                 guard builder.build(isCancelled) else { return nil }
-                return builder.flattened(with: material, isCancelled)
+                let owner = owners[ObjectIdentifier(child)] ?? -1
+                return builder.flattened(with: material, isCancelled).mapPolygons {
+                    $0.withMaterial(OperandSurfaceMaterial(owner: owner, material: $0.material))
+                }
             }
-            cachedMesh = union(meshes) { reportMeshBuild(0.2 + 0.8 * $0) }
+            trackedMesh = union(meshes) { reportMeshBuild(0.2 + 0.8 * $0) }
         case .xor:
-            cachedMesh = combineOverlappingMeshes(flattenedChildren(isCancelled), mergeAll: true) {
+            trackedMesh = combineOverlappingMeshes(visibleChildren.map(operandMesh), mergeAll: true) {
                 $0.symmetricDifference($1, isCancelled: isCancelled)
             }
         case .difference, .stencil:
-            let first = flattenedFirstChild(isCancelled)
-            let meshes = [first] + children.dropFirst().meshes(with: material, isCancelled)
-            cachedMesh = combineOverlappingMeshes(meshes) {
-                type == .difference ? $0.subtracting($1, isCancelled: isCancelled) :
-                    $0.stencil($1, isCancelled: isCancelled)
+            let children = visibleChildren
+            let first = children.first.map(operandMesh) ?? .empty
+            let meshes = [first] + children.dropFirst().flatMap(operandMeshes)
+            trackedMesh = combineOverlappingMeshes(meshes) { base, cutter in
+                if type == .difference { return base.subtracting(cutter, isCancelled: isCancelled) }
+                // Stenciling replaces the polygon material, so restore the base owner for each part.
+                let parts = Dictionary(grouping: base.polygons) { ($0.material as? OperandSurfaceMaterial)?.owner ?? -1
+                }
+                return .merge(parts.sorted { $0.key < $1.key }.map { owner, polygons in
+                    Mesh(polygons).stencil(cutter, isCancelled: isCancelled).mapPolygons { polygon in
+                        let material = (polygon.material as? OperandSurfaceMaterial)?.material
+                        return polygon.withMaterial(OperandSurfaceMaterial(owner: owner, material: material))
+                    }
+                })
             }
         case .intersection:
-            let meshes = flattenedChildren(isCancelled)
+            let meshes = visibleChildren.map(operandMesh)
             var mesh = meshes.first ?? .empty
             for (index, operand) in meshes.dropFirst().enumerated() {
                 guard !isCancelled() else { return false }
@@ -2403,9 +2443,13 @@ private extension Geometry {
                 guard !isCancelled() else { return false }
                 reportMeshBuild(Double(index + 1) / Double(meshes.count - 1))
             }
-            cachedMesh = mesh
+            trackedMesh = mesh
         case let .mesh(mesh):
-            cachedMesh = .merge([mesh] + childMeshes(isCancelled))
+            if visibleChildren.isEmpty {
+                cachedMesh = mesh
+            } else {
+                trackedMesh = .merge([mesh] + visibleChildren.flatMap(operandMeshes))
+            }
         }
         if !isCancelled() {
             reportMeshBuild(1)
@@ -2421,9 +2465,9 @@ private extension Geometry {
                 mesh = mesh?.smoothingNormals(forAnglesGreaterThan: smoothing)
             }
             if trackedMesh != nil, let mesh {
-                let owners = mesh.polygons.map { ($0.material as? CSGSurfaceMaterial)?.owner ?? -1 }
+                let owners = mesh.polygons.map { ($0.material as? OperandSurfaceMaterial)?.owner ?? -1 }
                 builtMesh = CachedMesh(mesh.mapPolygons { polygon in
-                    guard let surface = polygon.material as? CSGSurfaceMaterial else { return polygon }
+                    guard let surface = polygon.material as? OperandSurfaceMaterial else { return polygon }
                     return polygon.withMaterial(surface.material)
                 }, surfaceOwners: owners)
             } else {

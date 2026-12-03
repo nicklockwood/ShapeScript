@@ -1246,7 +1246,7 @@ final class CSGImportTests: XCTestCase {
         })
     }
 
-    func testImplicitUnionKeepsDisconnectedSolidsInSourceOrder() throws {
+    func testImplicitUnionKeepsDisconnectedSolidsSelectableInSourceOrder() throws {
         let scene = try Scene(csgString: """
         cube(2);
         translate([20,0,0]) cube(2);
@@ -1264,7 +1264,8 @@ final class CSGImportTests: XCTestCase {
             Bounds(.zero, [2, 2, 2]), Bounds([20, 0, 0], [22, 2, 2]), Bounds([1, 0, 0], [3, 2, 2]),
             Bounds([30, 0, 0], [32, 2, 2]), Bounds([2.5, 0, 0], [4.5, 2, 2]), Bounds([31, 0, 0], [33, 2, 2]),
         ])
-        XCTAssertEqual(imported.cachedMesh?.submeshes.count, 3)
+        let standalone = try XCTUnwrap(imported.children.dropFirst().first?.children.first)
+        XCTAssertTrue(standalone.hasExposedSurface)
         XCTAssertEqual(scene.geometry.merged().signedVolume, 38, accuracy: 1e-8)
     }
 
@@ -1296,8 +1297,14 @@ final class CSGImportTests: XCTestCase {
             XCTAssertEqual(transformed.children.count, 2, transform)
             let standalone = try XCTUnwrap(transformed.children.last)
             let solid = try XCTUnwrap(descendants(standalone).first { $0.children.isEmpty })
+            XCTAssertTrue(solid.hasExposedSurface, transform)
             XCTAssertEqual(solid.sourceLocation, SourceLocation(at: 4, in: url), transform)
-            XCTAssertTrue(imported.cachedMesh?.submeshes.contains { $0.bounds == standaloneBounds } == true, transform)
+            let owner = try XCTUnwrap(imported.surfaceOperands.firstIndex { $0 === solid })
+            XCTAssertEqual(
+                imported.builtMesh?.surfaceParts.first(where: { $0.owner == owner })?.mesh.bounds,
+                standaloneBounds,
+                transform
+            )
             XCTAssertEqual(imported.merged().signedVolume, volume, accuracy: 1e-8, transform)
         }
     }
@@ -1321,8 +1328,10 @@ final class CSGImportTests: XCTestCase {
         let disk = DiskCache(directory: directory)
         let cache = GeometryCache(diskCache: disk, diskWritePolicy: .init { _ in 0 })
         let source = """
-        color([1,0,0,1]) cube(2);
-        translate([1,0,0]) color([0,0,1,1]) cube(2);
+        union() {
+            color([1,0,0,1]) cube(2);
+            translate([1,0,0]) color([0,0,1,1]) cube(2);
+        }
         translate([2.5,0,0]) color([1,0,0,1]) cube(2);
         translate([0.5,0.5,0.5]) cube(0.5);
         """
@@ -1354,7 +1363,7 @@ final class CSGImportTests: XCTestCase {
             if clearMemory { cache.removeAllFromMemory() }
             let reloaded = try load()
             let cached = try XCTUnwrap(reloaded.builtMesh)
-            XCTAssertEqual(reloaded.csgSurfaceOperands.map(\.hasCSGSurface), [true, true, true, false])
+            XCTAssertEqual(reloaded.surfaceOperands.map(\.hasExposedSurface), [true, true, true, false])
             XCTAssertEqual(cached.surfaceParts.map(\.owner), built.surfaceParts.map(\.owner))
             XCTAssertEqual(ownedFaces(cached), ownedFaces(built))
         }

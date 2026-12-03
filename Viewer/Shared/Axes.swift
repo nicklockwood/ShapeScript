@@ -76,6 +76,7 @@ struct Axes {
 extension SCNNode {
     convenience init(_ axes: Axes) {
         var options = Scene.OutputOptions.default
+        options.selectsSurfaceOperands = false
         options.lineColor = axes.geometry.material.color ?? options.lineColor
         axes.geometry.scnBuild(with: options)
         self.init(axes.geometry)
@@ -93,6 +94,7 @@ extension Entity {
         self.init()
         let scale = axes.geometry.transform.scale.x
         var options = Scene.OutputOptions.default
+        options.selectsSurfaceOperands = false
         // Path strokes are built in local coordinates, then scaled with the axes.
         options.lineWidth = scale > 0 ? lineWidth / scale : 0
         let scene = Scene(
