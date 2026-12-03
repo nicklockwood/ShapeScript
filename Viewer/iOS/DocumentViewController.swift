@@ -1696,7 +1696,14 @@ extension DocumentViewController {
         if !entry.children.isEmpty {
             let children = selectionMenuElements(for: entry.submenuEntries)
             guard !children.isEmpty else { return nil }
-            return UIMenu(title: title, children: children)
+            let image: UIImage? = if selectedGeometry === geometry {
+                UIImage(systemName: "checkmark")
+            } else if selectedGeometry?.isDescendant(of: geometry) == true {
+                UIImage(systemName: "minus")
+            } else {
+                nil
+            }
+            return UIMenu(title: title, image: image, children: children)
         }
 
         return selectionAction(for: geometry, title: title, isSelectable: entry.isSelectable)
