@@ -16,6 +16,29 @@ private typealias SelectionMockDocument = MockDocument<DocumentViewController>
 
 @MainActor
 final class SelectionTests: XCTestCase {
+    func testImplicitUnionIsSelectableWithItsChildrenConsumed() throws {
+        for source in [
+            "cube(); translate([3,0,0]) cube();",
+            "square(2); translate([1,0,0]) square(2);",
+        ] {
+            let scene = try Scene(csgString: source, isCancelled: { false })
+            XCTAssertTrue(scene.build { false }, source)
+            let group = try XCTUnwrap(scene.children.first)
+            XCTAssertEqual(group.type, .group(implicitUnion: true))
+            XCTAssertTrue(group.implicitUnion)
+            XCTAssertTrue(group.renderedChildren.isEmpty)
+            XCTAssertTrue(group.isSelectableInViewport(focus: false))
+            XCTAssertFalse(scene.geometry.isSelectableInViewport(focus: false))
+
+            let document = SelectionMockDocument()
+            document.scene = scene
+            let entries = document.selectionMenuEntries(for: group.selectionMenuPath(root: scene.geometry))
+            XCTAssertEqual(entries.count, 1)
+            XCTAssertTrue(entries.first?.geometry === group)
+            XCTAssertEqual(entries.first?.isSelectable, true)
+        }
+    }
+
     func testClearingSelectionDoesNotAddEmptyGroupGeometry() throws {
         let geometry = try evaluate("group { position 10\ncube }")
         XCTAssertTrue(geometry.build { false })

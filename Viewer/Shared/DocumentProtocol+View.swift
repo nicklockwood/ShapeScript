@@ -700,6 +700,10 @@ private extension Geometry {
 }
 
 extension Geometry {
+    func isSelectableInViewport(focus: Bool) -> Bool {
+        type != .group && isSelectableInSelectionMenu(focus: focus)
+    }
+
     func isSelectableInSelectionMenu(focus: Bool) -> Bool {
         if type == .group {
             return !isHidden && children.contains { $0.isSelectableInSelectionMenu(focus: focus) }
@@ -726,9 +730,9 @@ private extension Geometry {
         case .cone, .cylinder, .sphere, .icosphere, .cube, .mesh,
              .extrude, .lathe, .loft, .fill, .hull, .minkowski,
              .union, .difference, .intersection, .xor, .stencil,
-             .circle, .square, .text, .path:
-            !isHidden && (!focus || isFocused)
-        case .camera, .light, .group:
+             .circle, .square, .text, .path, .group:
+            type != .group && !isHidden && (!focus || isFocused)
+        case .camera, .light:
             false
         }
     }

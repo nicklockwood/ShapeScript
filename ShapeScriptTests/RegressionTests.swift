@@ -275,7 +275,7 @@ final class RegressionTests: XCTestCase {
     func testInsetGroupRewritesNestedFillPrimitive() throws {
         let scene = try evaluate(parse("inset (group { fill square }) 0.1"), delegate: TestDelegate())
         let geometry = try XCTUnwrap(scene.children.first)
-        guard case .group = geometry.type else {
+        guard geometry.type == .group else {
             return XCTFail("Expected group geometry, got \(geometry.type)")
         }
         let child = try XCTUnwrap(geometry.children.first)
@@ -318,7 +318,7 @@ final class RegressionTests: XCTestCase {
             ],
             sourceLocation: nil
         ).insetByRewritingPrimitives(by: 0.1, sourceLocation: { nil })
-        guard case .group = geometry.type else {
+        guard geometry.type == .group else {
             return XCTFail("Expected group geometry, got \(geometry.type)")
         }
         XCTAssertEqual(geometry.children.count, 2)
@@ -380,7 +380,7 @@ final class RegressionTests: XCTestCase {
             ],
             sourceLocation: nil
         ).insetByRewritingPrimitives(by: 0.1, sourceLocation: { nil })
-        guard case .group = geometry.type else {
+        guard geometry.type == .group else {
             return XCTFail("Expected group geometry, got \(geometry.type)")
         }
         XCTAssertEqual(geometry.children.count, 3)

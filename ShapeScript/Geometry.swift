@@ -36,6 +36,9 @@ public final class Geometry: Hashable, @unchecked Sendable {
     public private(set) lazy var sourceLocation: SourceLocation? = _sourceLocation?()
     public private(set) weak var parent: Geometry?
 
+    /// Whether this group implicitly unions its children during evaluation.
+    public var implicitUnion: Bool { type.implicitUnion }
+
     /// The overestimated Geometry bounds *with* local transform applied
     public var overestimatedBounds: Bounds {
         _overestimatedBounds.transformed(by: transform)
@@ -82,7 +85,7 @@ public final class Geometry: Hashable, @unchecked Sendable {
         let rendered: [Geometry] = if !isLeaf, hasClosedXYPaths || previewPath != nil {
             childDebug || childIsFocused ? children : []
         } else {
-            switch type {
+            switch operation {
             case .group:
                 children
             case .difference, .stencil:
@@ -124,7 +127,7 @@ public final class Geometry: Hashable, @unchecked Sendable {
 
     /// Whether `renderedChildren` should be traversed as debug/focus overlay content.
     var rendersChildrenAsDebugOverlay: Bool {
-        switch type {
+        switch operation {
         case .difference, .stencil, .intersection, .lathe, .minkowski:
             childDebug || childIsFocused
         case .loft, .union, .xor, .extrude, .fill, .hull:
@@ -139,7 +142,7 @@ public final class Geometry: Hashable, @unchecked Sendable {
     /// Render with debug mode
     var debug: Bool {
         didSet {
-            if debug, type == .group {
+            if debug, case .group = type {
                 children.forEach { $0.debug = true }
             }
         }
@@ -148,7 +151,7 @@ public final class Geometry: Hashable, @unchecked Sendable {
     /// Hide all other geometry
     public internal(set) var isFocused: Bool {
         didSet {
-            if isFocused, type == .group {
+            if isFocused, case .group = type {
                 children.forEach { $0.isFocused = true }
             }
         }
@@ -158,7 +161,7 @@ public final class Geometry: Hashable, @unchecked Sendable {
     public internal(set) var isHidden: Bool {
         didSet {
             invalidatePath()
-            if isHidden, type == .group {
+            if isHidden, case .group = type {
                 children.forEach { $0.isHidden = true }
             }
         }
@@ -221,7 +224,7 @@ public final class Geometry: Hashable, @unchecked Sendable {
     /// A path available for display without evaluating operations or waiting for a build.
     /// Groups are displayed through their children rather than combining their paths.
     var previewPath: Path? {
-        switch type {
+        switch operation {
         case .circle, .square, .text, .path:
             return path()
         case .union, .difference, .intersection, .xor, .hull, .minkowski:
@@ -464,7 +467,8 @@ public final class Geometry: Hashable, @unchecked Sendable {
             useMaterialForCache = true
         case .union, .xor, .difference, .intersection, .stencil, .mesh:
             material = children.first?.material ?? .default
-        case .group:
+        case let .group(implicitUnion):
+            if implicitUnion == false { type = .group }
             if debug {
                 children.forEach { $0.debug = true }
             }
@@ -531,7 +535,8 @@ public final class Geometry: Hashable, @unchecked Sendable {
         }
 
         let visibleChildren = type.visibleChildren(in: children)
-        let childKeys = type.isLeaf ? [] : visibleChildren.map(flattenedCacheKey)
+        let operation: GeometryType = type.implicitUnion ? .union : type
+        let childKeys = operation.isLeaf ? [] : visibleChildren.map(flattenedCacheKey)
 
         // Must be set after child keys are generated
         self.isOpaque = isOpaque
@@ -679,7 +684,7 @@ public extension Geometry {
 
     /// Returns whether geometry consists entirely of paths.
     var isPath: Bool {
-        switch type {
+        switch operation {
         case .circle, .square, .text, .path:
             true
         case .group:
@@ -698,7 +703,7 @@ public extension Geometry {
     /// Semantic path primitives include the geometry's material color.
     func path(pretransformed: Bool = false, isCancelled: CancellationHandler = { false }) -> Path? {
         guard !isCancelled() else { return nil }
-        switch type {
+        switch operation {
         case let .circle(segments):
             let path = Path.circle(segments: segments, color: material.color)
             return pretransformed ? path.transformed(by: transform) : path
@@ -743,7 +748,7 @@ public extension Geometry {
 
     /// Paths represented by a primitive, preserving individual text glyphs for caching.
     func paths(pretransformed: Bool) -> [Path] {
-        let paths: [Path] = if case .group = type, visibleChildren.allSatisfy(\.isPath) {
+        let paths: [Path] = if operation == .group, visibleChildren.allSatisfy(\.isPath) {
             visibleChildren.flatMap { $0.paths(pretransformed: true) }
         } else if case let .text(text) = type {
             text.paths.map { $0.materialToVertexColors(material: material) }
@@ -871,7 +876,7 @@ public extension Geometry {
         }
 
         // Path operations must inset the resulting region, in the same coordinates as a raw path.
-        if !isLeaf, type != .group, let path = path(pretransformed: true, isCancelled: isCancelled) {
+        if !isLeaf, operation != .group, let path = path(pretransformed: true, isCancelled: isCancelled) {
             return copy(
                 type: .path(path.inset(by: distance, isCancelled: isCancelled)),
                 transform: .identity
@@ -1129,7 +1134,7 @@ public extension Geometry {
             return .empty
         }
         var result = cachedMesh ?? .empty
-        if type.isLeaf {
+        if operation.isLeaf {
             result = result.merge(mergedChildren(isCancelled))
         }
         return result
@@ -1139,13 +1144,16 @@ public extension Geometry {
 }
 
 extension Geometry {
+    /// The operation used to evaluate the original geometry hierarchy.
+    var operation: GeometryType { implicitUnion ? .union : type }
+
     /// Returns `true` when this geometry's mesh can be built without first building
     /// its children. Child meshes may still need to be built separately for rendering
     var isLeaf: Bool {
         if case .mesh = type {
             return children.isEmpty
         }
-        return type.isLeaf
+        return operation.isLeaf
     }
 
     var childIsBackground: Bool {
@@ -1200,6 +1208,11 @@ extension Geometry {
 }
 
 private extension GeometryType {
+    var implicitUnion: Bool {
+        if case .group(implicitUnion: true?) = self { return true }
+        return false
+    }
+
     var usesMaterialInMeshGeneration: Bool {
         switch self {
         case let .extrude(_, options) where options.along.count == 1:
@@ -1397,7 +1410,7 @@ private extension Geometry {
             return .union(paths(pretransformed: false), isCancelled: isCancelled)?
                 .transformed(by: transform)
         }
-        if type == .group {
+        if case .group = type {
             var paths = [Path]()
             for child in visibleChildren {
                 guard !isCancelled(),
@@ -1426,7 +1439,7 @@ private extension Geometry {
     }
 
     func pathOperation(_ paths: [Path], isCancelled: CancellationHandler) -> Path? {
-        switch type {
+        switch operation {
         case .union:
             .union(paths, isCancelled: isCancelled)
         case .difference:
@@ -1500,7 +1513,7 @@ private extension Geometry {
             pathPointCount(paths) + visibleChildren.reduce(0) { $0 + $1.estimatedPathPointCount }
         }
 
-        switch type {
+        switch operation {
         case .group, .circle, .square, .text, .path, .camera, .light, .cube:
             return 1
         case let .cone(segments), let .cylinder(segments), let .sphere(segments):
@@ -1559,7 +1572,7 @@ private extension Geometry {
         if let mesh = cachedMesh {
             return bounded(mesh.polygons.count)
         }
-        switch type {
+        switch operation {
         case .group:
             return childPolygonCount()
         case .union, .xor, .difference, .intersection, .stencil, .minkowski:
@@ -1663,7 +1676,7 @@ private extension Geometry {
             }
         }
 
-        switch type {
+        switch operation {
         case .difference, .stencil:
             guard let first = children.first else {
                 return (unitCount, polygonCount)
@@ -1823,7 +1836,7 @@ private extension Geometry {
         if let mesh = cachedMesh, mesh != .empty {
             meshes.append(mesh)
         }
-        if type.isLeaf {
+        if operation.isLeaf {
             meshes += childMeshes(isCancelled)
         }
         return meshes.map {
@@ -1903,7 +1916,7 @@ private extension Geometry {
         guard progress.beginUnit(.buildingPreview, unitCount: 1) else {
             return false
         }
-        switch type {
+        switch operation {
         case .extrude([], _), .lathe([], _), .fill([]):
             cachedMesh = nil
         case .mesh:
@@ -1979,7 +1992,7 @@ private extension Geometry {
                 return true
             }
         }
-        if !hasMesh || type == .group {
+        if !hasMesh || operation == .group {
             cachedMesh = .empty
             return !isCancelled()
         }
@@ -2007,29 +2020,45 @@ private extension Geometry {
             // Only split disconnected groups. Euclid must clip connected meshes together.
             let meshes = operands.filter { !$0.isEmpty }
             let bounds = meshes.map(\.bounds)
-            var remaining = Array(meshes.indices)
-            var groups = [[Int]]()
-            while !remaining.isEmpty {
-                var group = [remaining.removeFirst()]
-                var index = 0
-                while index < remaining.count {
-                    guard !isCancelled() else { return .empty }
-                    let candidate = remaining[index]
-                    if group.contains(where: { bounds[$0].intersects(bounds[candidate]) }) {
-                        group.append(remaining.remove(at: index))
-                        index = 0
-                    } else {
-                        index += 1
-                    }
+            var parents = Array(meshes.indices)
+            var componentCount = parents.count
+            func root(of index: Int) -> Int {
+                var index = index
+                while parents[index] != index {
+                    parents[index] = parents[parents[index]]
+                    index = parents[index]
                 }
-                groups.append(group.sorted())
+                return index
             }
+            let sorted = meshes.indices.sorted { bounds[$0].min.x < bounds[$1].min.x }
+            sweep: for (offset, left) in sorted.enumerated() {
+                guard !isCancelled() else { return .empty }
+                let lhs = bounds[left]
+                let xBounds = Bounds([lhs.min.x, 0, 0], [lhs.max.x, 0, 0])
+                for right in sorted.dropFirst(offset + 1) {
+                    guard !isCancelled() else { return .empty }
+                    let start = Vector(bounds[right].min.x, 0, 0)
+                    if !xBounds.contains(Bounds(start, start)) { break }
+                    guard lhs.intersects(bounds[right]) else { continue }
+                    let a = root(of: left), b = root(of: right)
+                    guard a != b else { continue }
+                    parents[max(a, b)] = min(a, b)
+                    componentCount -= 1
+                    if componentCount == 1 { break sweep }
+                }
+            }
+            let grouped = Dictionary(grouping: meshes.indices) { root(of: $0) }
+            let groups = grouped.sorted { $0.key < $1.key }.map(\.value)
             let totalWork = groups.reduce(0.0) { $0 + Double($1.count) * Double($1.count) }
             var completedWork = 0.0
             var unions = [Mesh]()
             for group in groups {
                 guard !isCancelled() else { return .empty }
-                unions.append(.union(group.map { meshes[$0] }, isCancelled: isCancelled))
+                let mesh = group.count == 1 ? meshes[group[0]] : Mesh.union(
+                    group.map { meshes[$0] },
+                    isCancelled: isCancelled
+                )
+                unions.append(mesh)
                 guard !isCancelled() else { return .empty }
                 completedWork += Double(group.count) * Double(group.count)
                 progress(completedWork / totalWork)
@@ -2066,7 +2095,7 @@ private extension Geometry {
             return .merge(meshes)
         }
 
-        switch type {
+        switch operation {
         case .group, .circle, .square, .text, .path, .camera, .light:
             cachedMesh = .empty
         case let .cone(segments):
@@ -2222,6 +2251,14 @@ private extension Geometry {
                 sum = union(sums) { reportMeshBuild(sumFraction + (1 - sumFraction) * $0) }
             }
             cachedMesh = sum.vertexColorsToMaterial(material: material).replacing(material, with: nil)
+        case .union where implicitUnion:
+            let children = visibleChildren
+            let meshes = children.enumerated().flatMap { index, child in
+                let meshes = child.meshes(with: material, isCancelled)
+                if !isCancelled() { reportMeshBuild(0.2 * Double(index + 1) / Double(children.count)) }
+                return meshes
+            }
+            cachedMesh = union(meshes) { reportMeshBuild(0.2 + 0.8 * $0) }
         case .union, .lathe, .extrude, .fill:
             let children = visibleChildren
             let meshes = children.enumerated().compactMap { index, child -> Mesh? in
@@ -2331,7 +2368,7 @@ private extension Geometry {
         }
         var transform = transform.map { self.transform * $0 } ?? self.transform
         var childTransform = Transform.identity
-        if case .group = type, removingGroupTransform {
+        if operation == .group, removingGroupTransform {
             childTransform = transform
             transform = .identity
         }
@@ -2580,7 +2617,7 @@ public extension Geometry {
     var hasBuiltMeshes: Bool {
         if isHidden { return true }
         if canReuseBuiltSubtree { return true }
-        switch type {
+        switch operation {
         case .camera, .light, .circle, .square, .text, .path, .group:
             break
         case .union where parent?.distributableMinkowskiUnion === self && parent?.cachedMesh != nil:
@@ -2631,7 +2668,7 @@ public extension Geometry {
         guard !isHidden, !isBackground else {
             return []
         }
-        switch type {
+        switch operation {
         case .group:
             return visibleChildren.reduce(into: []) { $0 += $1.polygons(isCancelled) }
         default:
@@ -2651,7 +2688,7 @@ public extension Geometry {
         guard !isHidden else {
             return true
         }
-        switch type {
+        switch operation {
         case .cone, .cylinder, .icosphere, .sphere, .cube:
             return true
         case .group:
@@ -2670,7 +2707,7 @@ public extension Geometry {
         if let path = path(pretransformed: false, isCancelled: isCancelled) {
             return path.transformed(by: transform).bounds
         }
-        switch type {
+        switch operation {
         case .camera, .light:
             return .empty
         case .lathe([], _) where visibleChildren.contains(where: \.isPath),
@@ -2712,7 +2749,7 @@ public extension Geometry {
     private func volume(with transform: Transform, _ isCancelled: @escaping CancellationHandler) -> Double {
         guard !isHidden, !isBackground else { return 0 }
         let scaleFactor = transform.scale.x * transform.scale.y * transform.scale.z
-        return switch type {
+        return switch operation {
         case .cube:
             scaleFactor
         case .group:

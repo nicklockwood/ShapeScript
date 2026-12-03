@@ -22,6 +22,18 @@ final class GeometryCacheTests: XCTestCase {
         super.tearDown()
     }
 
+    func testGroupTypePreservesReleasedCacheEncoding() throws {
+        let data = Data(#"{"group":{}}"#.utf8)
+        let encoder = JSONEncoder()
+        let decoder = JSONDecoder()
+        XCTAssertEqual(try decoder.decode(GeometryType.self, from: data), .group)
+        XCTAssertEqual(try encoder.encode(GeometryType.group), data)
+
+        let implicit = GeometryType.group(implicitUnion: true)
+        XCTAssertNotEqual(implicit, .group)
+        XCTAssertEqual(try decoder.decode(GeometryType.self, from: encoder.encode(implicit)), implicit)
+    }
+
     private func makeCache(
         directory: URL? = nil,
         diskWritePolicy: GeometryCache.DiskWritePolicy? = nil

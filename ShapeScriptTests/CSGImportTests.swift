@@ -1216,11 +1216,25 @@ final class CSGImportTests: XCTestCase {
                 Bounds(.zero, [4, 2, 2])
             ),
         ] {
-            let result = try mesh(source)
+            let geometry = try Geometry(csgString: source, isCancelled: { false })
+            XCTAssertTrue(geometry.build { false }, source)
+            let result = geometry.merged()
             XCTAssertTrue(result.isWatertight, source)
             XCTAssertEqual(result.bounds, bounds, source)
             XCTAssertEqual(result.signedVolume, 12, accuracy: 1e-8, source)
+            XCTAssertEqual(geometry.volume { false }, 12, accuracy: 1e-8, source)
         }
+    }
+
+    func testInsetOfImplicitUnionUsesCombinedOutline() throws {
+        let geometry = try Geometry(
+            csgString: "square(2); translate([2,0,0]) square(2);",
+            isCancelled: { false }
+        )
+        let inset = geometry.insetByRewritingPrimitives(by: 0.25, sourceLocation: { nil })
+        let path = try XCTUnwrap(inset.path(pretransformed: true))
+        XCTAssertEqual(path.subpaths.count, 1)
+        XCTAssertEqual(Mesh.fill(path, faces: .front).surfaceArea, 5.25, accuracy: 1e-8)
     }
 
     func testImplicitUnionRemovesSharedFaces() throws {
@@ -1230,6 +1244,62 @@ final class CSGImportTests: XCTestCase {
         XCTAssertFalse(result.polygons.contains { polygon in
             polygon.vertices.allSatisfy { $0.position.x == 2 }
         })
+    }
+
+    func testImplicitUnionKeepsDisconnectedSolidsInSourceOrder() throws {
+        let scene = try Scene(csgString: """
+        cube(2);
+        translate([20,0,0]) cube(2);
+        translate([1,0,0]) cube(2);
+        translate([30,0,0]) cube(2);
+        translate([2.5,0,0]) cube(2);
+        translate([31,0,0]) cube(2);
+        """, isCancelled: { false })
+        XCTAssertTrue(scene.build { false })
+        let imported = try XCTUnwrap(scene.children.first)
+        XCTAssertEqual(imported.type, .group(implicitUnion: true))
+        XCTAssertTrue(imported.implicitUnion)
+        XCTAssertEqual(imported.children.map(\.type), [.cube, .group, .group, .group, .group, .group])
+        XCTAssertEqual(imported.children.map(\.overestimatedBounds), [
+            Bounds(.zero, [2, 2, 2]), Bounds([20, 0, 0], [22, 2, 2]), Bounds([1, 0, 0], [3, 2, 2]),
+            Bounds([30, 0, 0], [32, 2, 2]), Bounds([2.5, 0, 0], [4.5, 2, 2]), Bounds([31, 0, 0], [33, 2, 2]),
+        ])
+        XCTAssertEqual(imported.cachedMesh?.submeshes.count, 3)
+        XCTAssertEqual(scene.geometry.merged().signedVolume, 38, accuracy: 1e-8)
+    }
+
+    func testImplicitUnionKeepsDisconnectedSolidsInsideTransformedGroups() throws {
+        for (transform, volume, standaloneBounds) in [
+            ("translate([0,0,0])", 20.0, Bounds([20, 0, 0], [22, 2, 2])),
+            ("translate([0,0,1])", 22.0, Bounds([20, 0, 1], [22, 2, 3])),
+            (
+                "multmatrix([[1,0.5,0,0],[0,1,0,0],[0,0,1,0],[0,0,0,1]])",
+                18.0,
+                Bounds([20, 0, 0], [23, 2, 2])
+            ),
+        ] {
+            let url = URL(fileURLWithPath: "/tmp/disconnected.csg")
+            let imported = try Geometry(csgString: """
+            \(transform) {
+                group() {
+                    cube(2);
+                    translate([20,0,0]) cube(2);
+                }
+            }
+            translate([1,0,0]) cube(2);
+            """, at: url, isCancelled: { false })
+            XCTAssertTrue(imported.build { false }, transform)
+            XCTAssertTrue(imported.implicitUnion)
+            XCTAssertEqual(imported.children.map(\.type), [.group, .group], transform)
+            let transformed = try XCTUnwrap(imported.children.first?.children.first)
+            XCTAssertEqual(transformed.type, .group)
+            XCTAssertEqual(transformed.children.count, 2, transform)
+            let standalone = try XCTUnwrap(transformed.children.last)
+            let solid = try XCTUnwrap(descendants(standalone).first { $0.children.isEmpty })
+            XCTAssertEqual(solid.sourceLocation, SourceLocation(at: 4, in: url), transform)
+            XCTAssertTrue(imported.cachedMesh?.submeshes.contains { $0.bounds == standaloneBounds } == true, transform)
+            XCTAssertEqual(imported.merged().signedVolume, volume, accuracy: 1e-8, transform)
+        }
     }
 
     func testImplicitUnionExcludesBackgroundAndHiddenSolids() throws {

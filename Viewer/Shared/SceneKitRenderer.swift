@@ -152,7 +152,7 @@ final class SceneKitRenderer: @unchecked Sendable {
     func selectGeometry(at location: CGPoint, in root: Geometry) -> Geometry? {
         let focus = root.childIsFocused
         let geometry = selectableGeometries(at: location, in: root).first {
-            $0.type != .group && $0.isSelectableInSelectionMenu(focus: focus)
+            $0.isSelectableInViewport(focus: focus)
         }
         return selectGeometry(geometry?.scnNode, in: root)
     }

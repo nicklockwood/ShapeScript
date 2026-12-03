@@ -75,15 +75,16 @@ extension Geometry {
         }
         let shapes = try nodes.map { try importer.shape($0, material: .default) }
         try importer.checkCancellation()
-        let backgrounds = shapes.flatMap { $0.geometry.extractBackgrounds() }
+        let geometries = shapes.map(\.geometry)
+        let backgrounds = geometries.flatMap { $0.extractBackgrounds() }
         if backgrounds.isEmpty, shapes.contains(where: \.is2D), shapes.allSatisfy({ $0.is2D || $0.isEmpty }),
            !shapes.contains(where: \.geometry.hasDisplayModifiers)
         {
-            let container = importer.geometry(.union, material: .default, children: shapes.map(\.geometry))
+            let container = importer.geometry(.union, material: .default, children: geometries)
             if container.isPath {
                 self.init(
-                    type: .union, name: nil, transform: .identity, material: .default,
-                    smoothing: nil, children: shapes.map(\.geometry), sourceLocation: sourceLocation,
+                    type: .group(implicitUnion: true), name: nil, transform: .identity, material: .default,
+                    smoothing: nil, children: geometries, sourceLocation: sourceLocation,
                     cache: context.geometryCache
                 )
                 return
@@ -96,14 +97,15 @@ extension Geometry {
             )
             return
         }
-        let unionSolids = !shapes.contains { $0.is2D && !$0.geometry.isHidden } && shapes.hasIntersectingSolidBounds
+        let hasVisiblePaths = shapes.contains { $0.is2D && !$0.geometry.isHidden }
+        let implicitUnion = !hasVisiblePaths && geometries.reduce(0) { $0 + $1.csgSolidOperandCount } > 1
         self.init(
-            type: unionSolids ? .union : .group,
+            type: implicitUnion ? .group(implicitUnion: true) : .group,
             name: nil,
             transform: .identity,
             material: .default,
             smoothing: nil,
-            children: shapes.map(\.geometry) + backgrounds,
+            children: geometries + backgrounds,
             sourceLocation: sourceLocation,
             cache: context.geometryCache
         )
@@ -519,7 +521,8 @@ private struct CSGShape {
     }
 
     var isEmpty: Bool {
-        geometry.type == .group && geometry.children.isEmpty
+        if case .group = geometry.type { return geometry.children.isEmpty }
+        return false
     }
 
     init(geometry: Geometry, paths: [Path]?) {
@@ -532,22 +535,6 @@ private struct CSGShape {
         self.geometry = geometry
         self._paths = nil
         self.is2D = true
-    }
-}
-
-private extension [CSGShape] {
-    var hasIntersectingSolidBounds: Bool {
-        // Disjoint operands already represent their union and can still render separately.
-        let bounds = flatMap(\.geometry.csgUnionOperandBounds).sorted { $0.min.x < $1.min.x }
-        for (index, lhs) in bounds.enumerated() {
-            let xBounds = Bounds([lhs.min.x, 0, 0], [lhs.max.x, 0, 0])
-            for rhs in bounds.dropFirst(index + 1) {
-                let start = Vector(rhs.min.x, 0, 0)
-                if !xBounds.contains(Bounds(start, start)) { break }
-                if lhs.intersects(rhs) { return true }
-            }
-        }
-        return false
     }
 }
 
@@ -1853,8 +1840,10 @@ private struct CSGImporter {
             )
             return is2D ? .init(deferredPaths: geometry) : .init(geometry: geometry, paths: nil)
         }
-        // Keep separate operands through shear so a later union can clip their overlaps.
-        if hasPaths || shapes.hasIntersectingSolidBounds || shapes.contains(where: \.geometry.hasDisplayModifiers) {
+        // Keep separate operands through shear for selection and for later Boolean operations.
+        if hasPaths || shapes.reduce(0, { $0 + $1.geometry.csgSolidOperandCount }) > 1 ||
+            shapes.contains(where: \.geometry.hasDisplayModifiers)
+        {
             let geometry = try geometry(.group, material: material, children: shapes.map {
                 try transformedGeometry($0.geometry, applying: apply)
             })
@@ -1884,13 +1873,12 @@ private struct CSGImporter {
 }
 
 private extension Geometry {
-    var csgUnionOperandBounds: [Bounds] {
-        guard !isHidden, !isBackground else { return [] }
-        if type == .group {
-            return children.flatMap(\.csgUnionOperandBounds).map { $0.transformed(by: transform) }
+    var csgSolidOperandCount: Int {
+        guard !isHidden, !isBackground else { return 0 }
+        if case .group = type {
+            return children.reduce(0) { $0 + $1.csgSolidOperandCount }
         }
-        let bounds = overestimatedBounds
-        return bounds.isEmpty ? [] : [bounds]
+        return overestimatedBounds.isEmpty ? 0 : 1
     }
 
     var hasDisplayModifiers: Bool {

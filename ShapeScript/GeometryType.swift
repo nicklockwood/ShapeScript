@@ -165,7 +165,7 @@ public struct LatheOptions: Hashable, Sendable, Codable {
 }
 
 public enum GeometryType: Hashable, Sendable, Codable {
-    case group
+    case group(implicitUnion: Bool?)
     // primitives
     case cone(segments: Int)
     case cylinder(segments: Int)
@@ -198,6 +198,9 @@ public enum GeometryType: Hashable, Sendable, Codable {
 }
 
 public extension GeometryType {
+    /// A plain group (no implicit union applied)
+    static let group: Self = .group(implicitUnion: nil)
+
     var path: Path? {
         switch self {
         case let .circle(segments):
