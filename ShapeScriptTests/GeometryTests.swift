@@ -1505,12 +1505,12 @@ final class GeometryTests: XCTestCase {
             })
             for vertex in vertices {
                 XCTAssertTrue(points.contains {
-                    $0.isApproximatelyEqual(to: vertex, absoluteTolerance: epsilon)
+                    $0.isApproximatelyEqual(to: vertex)
                 }, "Missing mesh vertex \(vertex) with \(segments) segments")
             }
             for point in points {
                 XCTAssertTrue(vertices.contains {
-                    $0.isApproximatelyEqual(to: point, absoluteTolerance: epsilon)
+                    $0.isApproximatelyEqual(to: point)
                 }, "Unexpected representative point \(point) with \(segments) segments")
             }
         }
@@ -2340,7 +2340,7 @@ final class GeometryTests: XCTestCase {
             XCTAssertLessThanOrEqual(contours.count, profile.points.count + along.points.count - 2)
             for point in along.points {
                 XCTAssertTrue(centers.contains {
-                    $0.isApproximatelyEqual(to: point.position, absoluteTolerance: epsilon)
+                    $0.isApproximatelyEqual(to: point.position)
                 }, "Missing contour at axis vertex \(point.position), detail \(detail)")
             }
             for (lhs, rhs) in zip(centers, centers.dropFirst()) {
@@ -2355,9 +2355,7 @@ final class GeometryTests: XCTestCase {
             ]
             for polePosition in polePositions {
                 let incidentPolygons = mesh.polygons.filter { polygon in
-                    polygon.vertices.contains {
-                        $0.position.isApproximatelyEqual(to: polePosition, absoluteTolerance: epsilon)
-                    }
+                    polygon.vertices.contains { $0.position.isApproximatelyEqual(to: polePosition) }
                 }
                 XCTAssertEqual(incidentPolygons.count, options.segments, "detail \(detail)")
             }

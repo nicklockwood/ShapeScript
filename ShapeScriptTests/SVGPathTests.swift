@@ -71,6 +71,36 @@ final class SVGPathTests: XCTestCase {
         XCTAssertEqual(mesh.bounds, Bounds(min: [0, -20, 0], max: [20, 0, 0]))
     }
 
+    func testExtrudeDisjointSVGContoursFaceOutward() throws {
+        let outline = """
+        M 49169.332,491.41602 c -54.691,0 -99.027,44.33729 -99.027,99.02929 \
+        0,54.692 44.336,99.02735 99.027,99.02735 54.692,0 99.029,-44.33535 99.029,-99.02735 \
+        0,-54.692 -44.337,-99.02929 -99.029,-99.02929 z \
+        M 49169.332,923.33789 c 0,0 -202.326,2.66697 -250.027,13.04297 \
+        -44.131,9.59867 -53.973,45.39648 -53.973,45.39648 l -11.213,75.74416 \
+        c -1.745,11.7827 7.385,22.3652 19.297,22.3652 h 295.916 295.918 \
+        c 11.912,0 21.042,-10.5825 19.297,-22.3652 l -11.215,-75.74416 \
+        c 0,0 -9.84,-35.79781 -53.971,-45.39648 -47.7,-10.37591 -250.025,-13.04292 -250.029,-13.04297 z
+        """
+        let scene = try evaluate(parse("""
+        detail 24
+        extrude {
+            svgpath {
+                size 0.0005
+                "\(outline)"
+            }
+        }
+        """), delegate: nil)
+        XCTAssertTrue(scene.build { false })
+        let mesh = scene.geometry.merged()
+        XCTAssertTrue(mesh.isWatertight)
+        XCTAssertTrue(mesh.isConsistentlyWound)
+        XCTAssertEqual(mesh.submeshes.count, 2)
+        for submesh in mesh.submeshes {
+            XCTAssertGreaterThan(submesh.signedVolume, 0)
+        }
+    }
+
     func testExtrudeSVGPathWithDoubledBackSegments() throws {
         let path = try Path(SVGPath(
             string: svgPathWithDoubledBackSegments,
