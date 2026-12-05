@@ -199,7 +199,7 @@ Degrees to radians    | radians = degrees / 180 * pi
 Radians to degrees    | degrees = radians / pi * 180
 Degrees to half-turns | halfturns = degrees / 180
 Half-turns to degrees | degrees = halfturns * 180
-Radians to half-turns | halfturns = degrees / pi
+Radians to half-turns | halfturns = radians / pi
 Half-turns to radians | radians = halfturns * pi
 
 <br>
