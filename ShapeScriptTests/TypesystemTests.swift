@@ -1645,6 +1645,25 @@ final class TypesystemTests: XCTestCase {
 
     // MARK: Angle type conversions
 
+    func testAnglesCastLikeNumbersInScalarContexts() {
+        for angle in [Value.radians(0.5), .halfturns(0.5)] {
+            for type: ValueType in [.color, .vector, .size, .point, .string, .text] {
+                let expected = Value.number(0.5).as(type)
+                XCTAssertNotNil(expected)
+                XCTAssertEqual(angle.as(type), expected, "\(angle.type) to \(type)")
+            }
+            XCTAssertEqual(Value(angle, 0.25).as(.color), Value(0.5, 0.25).as(.color))
+        }
+    }
+
+    func testAnglesCanSupplyAlphaInNumericColorLists() {
+        for alpha in [Value.number(0.5), .radians(0.5), .halfturns(0.5)] {
+            let color = Value(.color(.red), alpha)
+            XCTAssertEqual(color.as(.list(.number)), [1, 0, 0, 0.5])
+            XCTAssertEqual(color.as(.numberOrVector)?.values, [1, 0, 0, 0.5])
+        }
+    }
+
     func testCastRadiansToNumber() {
         let type = ValueType.number
         let value = Value.radians(.pi)
@@ -1909,10 +1928,10 @@ final class TypesystemTests: XCTestCase {
         XCTAssertEqual(value.as(type), expected.map { .rotation($0) })
     }
 
-    func testCastHalfturnsInFourPartTupleToRotationIsRejectedInAxisPosition() {
-        let type = ValueType.rotation
-        let value = Value.tuple([0.5, 0, 1, .halfturns(0.5)])
-        XCTAssertFalse(value.isConvertible(to: type))
+    func testCastTaggedAnglesInFourPartTupleToRotationAsAxisCoordinates() {
+        let value = Value.tuple([0.5, 0, .radians(1), .halfturns(0.5)])
+        let expected = Rotation(axis: Vector(0, 1, 0.5), angle: .halfturns(0.5))
+        XCTAssertEqual(value.as(.rotation), expected.map { .rotation($0) })
     }
 
     func testCastObjectToRotation() {

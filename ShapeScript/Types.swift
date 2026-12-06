@@ -437,6 +437,11 @@ extension Value {
         self.as(type) != nil
     }
 
+    var axisCoordinate: Double? {
+        let value = unwrapped(recursive: true)
+        return value.type.isSubtype(of: .numberOrAngle) ? value.doubleValue : nil
+    }
+
     func `as`(_ type: ValueType) -> Value? {
         try? self.as(type, in: nil)
     }
@@ -470,9 +475,6 @@ extension Value {
         func rotation(fromAxisAngle values: [Value]) throws -> Rotation? {
             let angleValue: Value
             let axisValue: Value
-            func strictNumber(_ value: Value) -> Double? {
-                value.type == .number ? value.doubleValue : nil
-            }
             func isVectorLike(_ value: Value) -> Bool {
                 switch value.type {
                 case .vector, .size:
@@ -497,9 +499,9 @@ extension Value {
                 }
             case 4:
                 guard let angle = try values[0].as(.halfturns, in: context)?.angleValue,
-                      let x = strictNumber(values[1]),
-                      let y = strictNumber(values[2]),
-                      let z = strictNumber(values[3])
+                      let x = values[1].axisCoordinate,
+                      let y = values[2].axisCoordinate,
+                      let z = values[3].axisCoordinate
                 else {
                     return nil
                 }
@@ -591,15 +593,19 @@ extension Value {
             return Color(svgColor: stringValue).map { .color($0) }
         case let (.texture(texture), .string) where texture?.name != nil:
             fallthrough
-        case (.boolean, .string), (.number, .string), (.font, .string):
+        case (.boolean, .string), (.number, .string), (.radians, .string),
+             (.halfturns, .string), (.font, .string):
             return .string(stringValue)
         case let (.tuple(values), .string):
             let stringifyable = values.allSatisfy { $0.isConvertible(to: .string) }
             return stringifyable ? .string(stringValue) : nil
-        case let (.radians(value), .number):
-            return .number(value)
-        case let (.halfturns(value), .number):
-            return .number(value)
+        case (.radians, .number), (.halfturns, .number):
+            return .number(doubleValue)
+        case (.radians, .color), (.halfturns, .color),
+             (.radians, .vector), (.halfturns, .vector),
+             (.radians, .size), (.halfturns, .size),
+             (.radians, .point), (.halfturns, .point):
+            return try Value.number(doubleValue).converted(to: type, in: context)
         case let (.number(value), .radians):
             return .radians(value)
         case let (.number(value), .halfturns):
@@ -611,12 +617,6 @@ extension Value {
         case let (.number(value), .size):
             return .size(Vector(size: value))
         case let (.number(value), .point):
-            return .point(.point(Vector(value, 0)))
-        case let (.radians(value), .vector):
-            return .vector(Vector(value, 0))
-        case let (.radians(value), .size):
-            return .size(Vector(size: value))
-        case let (.radians(value), .point):
             return .point(.point(Vector(value, 0)))
         case let (.number(value), .rotation):
             return .rotation(.roll(.halfturns(value)))
@@ -642,8 +642,8 @@ extension Value {
             return .color(color.withAlphaComponent(alpha))
         case let (.tuple(values), .list(type)) where
             (type == .number || type == .numberOrAngle) && values.count == 2 && values[0].type == .color:
-            if case let (.color(color), .number(alpha)) = (values[0], values[1]) {
-                return .tuple(color.withAlphaComponent(alpha).components.map { .number($0) })
+            if case let .color(color) = values[0], values[1].type.isSubtype(of: .numberOrAngle) {
+                return .tuple(color.withAlphaComponent(values[1].doubleValue).components.map { .number($0) })
             }
             return nil
         case let (.tuple(values), .list(type)):

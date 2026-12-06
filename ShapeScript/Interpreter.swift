@@ -2292,7 +2292,7 @@ extension Expression {
                     let type = value.type
                     if pattern.as(type) != value {
                         switch pattern {
-                        case let .range(range) where type == .number:
+                        case let .range(range) where type.isSubtype(of: .numberOrAngle):
                             if !range.contains(value.doubleValue) {
                                 continue
                             }
@@ -2408,7 +2408,7 @@ extension Expression {
                 at: expressions[4].range
             )
         case let (.tuple(expressions), type) where
-            ValueType.rotation.isSubtype(of: type) && expressions.count == 4:
+            ValueType.rotation.isSubtype(of: type) && expressions.count == 4 && values.count == 4:
             if !values[0].value.isConvertible(to: .halfturns) {
                 throw RuntimeError(.typeMismatch(
                     for: name,
@@ -2417,9 +2417,9 @@ extension Expression {
                     got: values[0].value.typeForError
                 ), at: expressions[0].range)
             }
-            if let index = values.dropFirst().firstIndex(where: {
-                $0.value.type != .number
-            }) {
+            let coordinates = values.dropFirst().map(\.value.axisCoordinate)
+            if let coordinate = coordinates.firstIndex(of: nil) {
+                let index = coordinate + 1
                 throw RuntimeError(.typeMismatch(
                     for: name,
                     index: index,
@@ -2427,11 +2427,7 @@ extension Expression {
                     got: values[index].value.typeForError
                 ), at: expressions[index].range)
             }
-            let axis = Vector(
-                values[1].value.doubleValue,
-                values[2].value.doubleValue,
-                values[3].value.doubleValue
-            )
+            let axis = Vector(coordinates.compactMap { $0 })
             guard !axis.isZero else {
                 throw RuntimeError(
                     .zeroAxisVector,

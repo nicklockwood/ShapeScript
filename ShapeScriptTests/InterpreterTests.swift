@@ -3610,10 +3610,27 @@ final class InterpreterTests: XCTestCase {
         }
     }
 
-    func testRotateWithAxisAngleRejectsRadiansInAxisPosition() throws {
+    func testRotateWithTaggedAxisCoordinatesMatchesVectorForm() {
         let program = """
+        define turn rotation(0.5)
         cube {
-            orientation 1 0 0 pi
+            orientation 0.5 0 turn.roll (pi / 2)
+            print orientation
+            orientation 0.5 (0 turn.roll (pi / 2))
+            print orientation
+        }
+        """
+        let delegate = TestDelegate()
+        XCTAssertNoThrow(try evaluate(parse(program), delegate: delegate))
+        XCTAssertEqual(delegate.log.count, 2)
+        XCTAssertEqual(delegate.log.first, delegate.log.last)
+    }
+
+    func testRotateWithAxisAngleRejectsRotationInAxisPosition() throws {
+        let program = """
+        define turn rotation(0.5)
+        cube {
+            orientation 1 0 0 turn
         }
         """
         XCTAssertThrowsError(try evaluate(parse(program), delegate: nil)) { error in
@@ -3622,22 +3639,23 @@ final class InterpreterTests: XCTestCase {
                 for: "orientation",
                 index: 3,
                 expected: "number",
-                got: "angle in radians"
+                got: "rotation"
             ))
             XCTAssertEqual(
                 error?.hint,
-                "The fourth argument for 'orientation' should be a number, not an angle in radians."
+                "The fourth argument for 'orientation' should be a number, not a rotation."
             )
         }
     }
 
     func testRotateWithAxisAngleRejectsZeroAxis() throws {
         let program = """
+        define turn rotation(0.5)
         cube {
-            orientation 1 0 0 0
+            orientation 1 0 (pi - pi) turn.yaw
         }
         """
-        let range = try XCTUnwrap(program.range(of: "0 0 0"))
+        let range = try XCTUnwrap(program.range(of: "0 (pi - pi) turn.yaw"))
         XCTAssertThrowsError(try evaluate(parse(program), delegate: nil)) { error in
             let error = try? XCTUnwrap(error as? RuntimeError)
             XCTAssertEqual(error, RuntimeError(
@@ -4666,6 +4684,21 @@ final class InterpreterTests: XCTestCase {
         let delegate = TestDelegate()
         XCTAssertNoThrow(try evaluate(parse(program), delegate: delegate))
         XCTAssertEqual(delegate.log, ["b"])
+    }
+
+    func testSwitchCaseRangeMatchesAnglesAsNumbers() {
+        let program = """
+        define turn rotation(0.5)
+        for value in (turn.roll (pi / 8)) {
+            switch value {
+            case 0.25 to 0.75
+                print "matched"
+            }
+        }
+        """
+        let delegate = TestDelegate()
+        XCTAssertNoThrow(try evaluate(parse(program), delegate: delegate))
+        XCTAssertEqual(delegate.log, ["matched", "matched"])
     }
 
     func testSwitchTruthTable() {
