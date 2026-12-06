@@ -1,5 +1,14 @@
 # Change Log
 
+## [1.12.6](https://github.com/nicklockwood/ShapeScript/releases/tag/1.12.6) (2026-12-06)
+
+- Fixed angle unit handling in arithmetic and rounding
+- Fixed spurious angular type mismatch errors
+- Fixed hangs and excessive memory use in some Boolean operations
+- Fixed missing faces when scaling certain meshes
+- Fixed extrusion winding direction for SVG paths with disconnected shapes
+- Bumped Euclid to version 0.10.9
+
 ## [1.12.5](https://github.com/nicklockwood/ShapeScript/releases/tag/1.12.5) (2026-12-03)
 
 - OpenSCAD CSG imports now preserve groups and allow individual shapes to be selected again
