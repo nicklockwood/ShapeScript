@@ -643,7 +643,7 @@ final class TypesystemTests: XCTestCase {
             }
         }
         """)
-        XCTAssertEqual(type.parameterType, .tuple([.union([.number, .radians, .list(.any)]), .number]))
+        XCTAssertEqual(type.parameterType, .tuple([.union([.number, .radians, .halfturns, .list(.any)]), .number]))
         XCTAssertEqual(type.returnType, .void)
     }
 
@@ -1709,6 +1709,71 @@ final class TypesystemTests: XCTestCase {
         XCTAssertEqual(try evaluate("2 * pi * 0.5 + 2 // perimeter", as: .any), .number(.pi + 2))
         XCTAssertEqual(try evaluate("180 / pi", as: .any), .number(180 / .pi))
         XCTAssertEqual(try evaluate("pi * pi", as: .any), .number(.pi * .pi)) // TODO: should this error?
+    }
+
+    func testAbsoluteValuePreservesNumericType() throws {
+        XCTAssertEqual(try evaluate("abs(-2)"), .number(2))
+        XCTAssertEqual(try evaluate("abs(\"-2\")"), .number(2))
+        XCTAssertEqual(try evaluate("abs(-pi)"), .radians(.pi))
+        let angle = try evaluate("""
+        define turn rotation(-0.5)
+        abs(turn.roll)
+        """)
+        guard case let .halfturns(magnitude) = angle else {
+            return XCTFail("Expected a half-turn angle")
+        }
+        XCTAssertEqual(magnitude, 0.5, accuracy: 1e-9)
+    }
+
+    func testHalfturnArithmeticPreservesUnits() throws {
+        let definition = "define turn rotation(0.5)\ndefine angleValue turn.roll\n"
+        let halfturns = try evaluate(definition + "angleValue").doubleValue
+        for (expression, expected) in [
+            ("+angleValue", halfturns),
+            ("-angleValue", -halfturns),
+            ("abs(-angleValue)", halfturns),
+            ("angleValue * 2", halfturns * 2),
+            ("2 * angleValue", halfturns * 2),
+            ("angleValue / 2", halfturns / 2),
+            ("angleValue + angleValue", halfturns * 2),
+            ("angleValue + 0", halfturns),
+            ("angleValue - angleValue", 0),
+            ("angleValue % 1", halfturns),
+        ] {
+            XCTAssertEqual(try evaluate(definition + expression), .halfturns(expected), expression)
+        }
+        XCTAssertEqual(try evaluate(definition + "angleValue / angleValue"), .number(1))
+        XCTAssertEqual(try evaluate(definition + "angleValue * angleValue"), .number(halfturns * halfturns))
+        XCTAssertEqual(try evaluate(definition + "1 / angleValue"), .number(1 / halfturns))
+        XCTAssertEqual(try evaluate(definition + "angleValue * pi"), .radians(halfturns * .pi))
+        XCTAssertEqual(try evaluate(definition + "pi * angleValue"), .radians(halfturns * .pi))
+        XCTAssertThrowsError(try evaluate(definition + "angleValue * 1", as: .radians))
+        XCTAssertEqual(try evaluate(definition + "(angleValue 2) * 2"), .tuple([.halfturns(halfturns * 2), 4]))
+        XCTAssertEqual(try evaluate(definition + "-(angleValue 2)"), .tuple([.halfturns(-halfturns), -2]))
+    }
+
+    func testHalfturnArithmeticInCustomDefinitions() throws {
+        let definition = """
+        define turn rotation(0.5)
+        define doubled { turn.roll * 2 }
+        define double(value) { value * 2 }
+
+        """
+        let halfturns = try evaluate(definition + "turn.roll").doubleValue
+        XCTAssertEqual(try evaluate(definition + "doubled"), .halfturns(halfturns * 2))
+        XCTAssertEqual(try evaluate(definition + "doubled {}"), .halfturns(halfturns * 2))
+        XCTAssertEqual(try evaluate(definition + "double(turn.roll)").unpretransformed(), .halfturns(halfturns * 2))
+    }
+
+    func testRoundingPreservesAngleUnits() {
+        let definition = "define turn rotation(0.75)\n"
+        XCTAssertEqual(try evaluate(definition + "ceil(turn.roll)"), .halfturns(1))
+        XCTAssertEqual(try evaluate(definition + "floor(turn.roll)"), .halfturns(0))
+        XCTAssertEqual(try evaluate(definition + "round(turn.roll)"), .halfturns(1))
+        XCTAssertEqual(try evaluate("ceil(pi)"), .radians(4))
+        XCTAssertEqual(try evaluate("floor(pi)"), .radians(3))
+        XCTAssertEqual(try evaluate("round(pi)"), .radians(3))
+        XCTAssertEqual(try evaluate("round(2.5)"), .number(3))
     }
 
     func testDegreesToRadiansExpressions() throws {

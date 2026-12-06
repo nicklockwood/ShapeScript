@@ -3688,20 +3688,22 @@ final class InterpreterTests: XCTestCase {
     }
 
     func testRotateWithRadians() throws {
-        let program = """
-        cube {
-            orientation pi
-            print orientation
-        }
-        """
-        XCTAssertThrowsError(try evaluate(parse(program), delegate: nil)) { error in
-            let error = try? XCTUnwrap(error as? RuntimeError)
-            XCTAssertEqual(error?.type, .typeMismatch(
-                for: "orientation",
-                index: -1,
-                expected: "rotation",
-                got: "angle in radians"
-            ))
+        for (angle, index, expectedType) in [("pi", -1, "rotation"), ("abs(pi)", 0, "angle in half-turns")] {
+            let program = """
+            cube {
+                orientation \(angle)
+                print orientation
+            }
+            """
+            XCTAssertThrowsError(try evaluate(parse(program), delegate: nil)) { error in
+                let error = try? XCTUnwrap(error as? RuntimeError)
+                XCTAssertEqual(error?.type, .typeMismatch(
+                    for: "orientation",
+                    index: index,
+                    expected: expectedType,
+                    got: "angle in radians"
+                ))
+            }
         }
     }
 

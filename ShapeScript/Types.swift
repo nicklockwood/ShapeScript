@@ -103,7 +103,8 @@ extension ValueType {
     static let numberPair: ValueType = .tuple([.number, .number])
     static let colorOrTexture: ValueType = .union([.color, .texture])
     static let numberOrTexture: ValueType = .union([.number, .texture])
-    static let numberOrVector: ValueType = .union([.number, .radians, .list(.number), .list(.radians)])
+    static let numberOrAngle: ValueType = .union([.number, .radians, .halfturns])
+    static let numberOrVector: ValueType = numberOrAngle.union(.list(numberOrAngle))
 
     static func optional(_ type: ValueType) -> ValueType {
         .union([type, .void])
@@ -126,6 +127,20 @@ extension ValueType {
             types
         default:
             [self]
+        }
+    }
+
+    // Numeric block return types are inferred without tracking every operation's units.
+    var preservingAngleUnits: ValueType {
+        switch self {
+        case .number:
+            .numberOrAngle
+        case let .list(type):
+            .list(type.preservingAngleUnits)
+        case let .union(types):
+            Self.union(Set(types.map(\.preservingAngleUnits))).simplified()
+        default:
+            self
         }
     }
 
@@ -269,7 +284,7 @@ extension ValueType {
             // TODO: list the types?
             "tuple\(pluralized ? "s" : "")"
         case .list(.any): "list"
-        case .list(.number): "vector"
+        case .list(.number), .list(.numberOrAngle): "vector"
         case let .list(type):
             "list\(pluralized ? "s" : "") of \(type.description(pluralized: true))"
         case let .union(types):
@@ -321,9 +336,7 @@ private extension Set<ValueType> {
         }
         if contains(.number) {
             types.remove(.radians)
-        }
-        if contains(.number) {
-            types.remove(.radians)
+            types.remove(.halfturns)
         }
         if contains(.list(.number)) {
             types.remove(.list(.radians))
@@ -627,8 +640,8 @@ extension Value {
                 return nil
             }
             return .color(color.withAlphaComponent(alpha))
-        case let (.tuple(values), .list(.number)) where
-            values.count == 2 && values[0].type == .color:
+        case let (.tuple(values), .list(type)) where
+            (type == .number || type == .numberOrAngle) && values.count == 2 && values[0].type == .color:
             if case let (.color(color), .number(alpha)) = (values[0], values[1]) {
                 return .tuple(color.withAlphaComponent(alpha).components.map { .number($0) })
             }
@@ -664,7 +677,8 @@ extension Value {
             return .tuple(value.components.map { .number($0) })
         case let (.size(value), .vector):
             return .vector(value)
-        case let (.rotation(value), .list(type)) where ValueType.halfturns.isSubtype(of: type):
+        case let (.rotation(value), .list(type)) where
+            type != .numberOrAngle && ValueType.halfturns.isSubtype(of: type):
             return .tuple(value.rollYawPitchInHalfTurns.map { .halfturns($0) })
         case let (.object(values), .list(type)):
             if !type.isSubtype(of: .list(.any)), let value = try self.as(type, in: context) {

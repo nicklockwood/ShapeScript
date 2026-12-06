@@ -345,6 +345,15 @@ extension Value {
         }
     }
 
+    func mapNumber(_ transform: (Double) -> Double) -> Value {
+        let number = transform(doubleValue)
+        return switch type {
+        case .radians: .radians(number)
+        case .halfturns: .halfturns(number)
+        default: .number(number)
+        }
+    }
+
     var intValue: Int {
         Int(truncating: doubleValue as NSNumber)
     }

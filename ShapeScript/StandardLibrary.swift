@@ -638,8 +638,8 @@ extension Symbols {
             .number(Double(context.random.seed))
         }),
         // Math
-        "abs": .function(.number, .number) { value, _ in
-            .number(value.doubleValue.magnitude)
+        "abs": .function(.numberOrAngle, .numberOrAngle) { value, _ in
+            value.mapNumber(\.magnitude)
         },
         "sign": .function(.number, .number) { value, _ in
             switch value.doubleValue {
@@ -648,14 +648,14 @@ extension Symbols {
             default: .number(1)
             }
         },
-        "ceil": .function(.number, .number) { value, _ in
-            .number(value.doubleValue.rounded(.up))
+        "ceil": .function(.numberOrAngle, .numberOrAngle) { value, _ in
+            value.mapNumber { $0.rounded(.up) }
         },
-        "floor": .function(.number, .number) { value, _ in
-            .number(value.doubleValue.rounded(.down))
+        "floor": .function(.numberOrAngle, .numberOrAngle) { value, _ in
+            value.mapNumber { $0.rounded(.down) }
         },
-        "round": .function(.number, .number) { value, _ in
-            .number(value.doubleValue.rounded())
+        "round": .function(.numberOrAngle, .numberOrAngle) { value, _ in
+            value.mapNumber { $0.rounded() }
         },
         "max": .function(.list(.number), .number) { value, _ in
             .number(value.doublesValue.max() ?? 0)

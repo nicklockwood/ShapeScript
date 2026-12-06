@@ -1779,7 +1779,7 @@ extension Expression {
                 if case let .mesh(geometry) = value, geometry.isPath {
                     return value
                 }
-                return try value.as(type.returnType, in: context) ?? value
+                return try value.as(type.returnType.preservingAngleUnits, in: context) ?? value
             case let .constant(value), let .option(value):
                 return value
             case .placeholder:
@@ -1831,7 +1831,7 @@ extension Expression {
                 {
                     return value
                 }
-                return try value.as(type.returnType, in: context) ?? value
+                return try value.as(type.returnType.preservingAngleUnits, in: context) ?? value
             case let .constant(value), let .option(value):
                 guard let value = value.as(.list(.path)) ?? value.as(.list(.mesh))
                 else {
@@ -1919,24 +1919,9 @@ extension Expression {
             case .minus:
                 switch value {
                 case let .tuple(values):
-                    return .tuple(values.map {
-                        switch $0 {
-                        case let .number(value):
-                            return .number(-value)
-                        case let .radians(value):
-                            return .radians(-value)
-                        default:
-                            assertionFailure()
-                            return value
-                        }
-                    })
-                case let .number(value):
-                    return .number(-value)
-                case let .radians(value):
-                    return .radians(-value)
+                    return .tuple(values.map { $0.mapNumber(-) })
                 default:
-                    assertionFailure()
-                    return value
+                    return value.mapNumber(-)
                 }
             case .plus:
                 return value
@@ -2057,15 +2042,28 @@ extension Expression {
                 case let (.radians(lhs), .radians(rhs), _), let (.number(lhs), .radians(rhs), _),
                      let (.radians(lhs), .number(rhs), _):
                     return .radians(fn(lhs, rhs))
+                // Treat half-turns as the scalar in radian arithmetic so that multiplying by pi converts units.
+                case let (.halfturns(lhs), .radians, _):
+                    return apply(.number(lhs), rhs, fn)
+                case let (.radians, .halfturns(rhs), _):
+                    return apply(lhs, .number(rhs), fn)
+                case let (.halfturns(lhs), .halfturns(rhs), .times),
+                     let (.halfturns(lhs), .halfturns(rhs), .divide),
+                     let (.number(lhs), .halfturns(rhs), .divide):
+                    return .number(fn(lhs, rhs))
+                case let (.halfturns(lhs), .halfturns(rhs), _),
+                     let (.halfturns(lhs), .number(rhs), _),
+                     let (.number(lhs), .halfturns(rhs), _):
+                    return .halfturns(fn(lhs, rhs))
                 case let (.tuple(lhs), _, _) where lhs.count == 1:
                     return apply(lhs[0], rhs, fn)
                 case let (_, .tuple(rhs), _) where rhs.count == 1:
                     return apply(lhs, rhs[0], fn)
                 case let (.tuple(lhs), .tuple(rhs), _):
                     return .tuple(zip(lhs, rhs).map { apply($0, $1, fn) })
-                case let (.tuple(lhs), .number, _):
+                case let (.tuple(lhs), rhs, _) where rhs.type.isSubtype(of: .numberOrAngle):
                     return .tuple(lhs.map { apply($0, rhs, fn) })
-                case let (.number, .tuple(rhs), _):
+                case let (lhs, .tuple(rhs), _) where lhs.type.isSubtype(of: .numberOrAngle):
                     return .tuple(rhs.map { apply(lhs, $0, fn) })
                 case let (.pretransformed(lhs), rhs, _), let (lhs, .pretransformed(rhs), _):
                     return apply(lhs, rhs, fn)
@@ -2087,13 +2085,7 @@ extension Expression {
                 }
             }
             func scalarArithmeticApply(_ fn: (Double, Double) -> Double) throws -> Value {
-                var lhsType = ValueType.union([
-                    .number,
-                    .radians,
-                    .list(.number),
-                    .list(.radians),
-                    .texture,
-                ])
+                var lhsType = ValueType.numberOrVector.union(.texture)
                 if try lhs.staticType(in: context).isSubtype(of: .rotation) {
                     lhsType.formUnion(.rotation)
                 }
