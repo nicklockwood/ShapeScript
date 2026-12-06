@@ -2053,7 +2053,7 @@ extension Expression {
                      let (.number(lhs), .number(rhs), _):
                     return .number(fn(lhs, rhs)) // TODO: should this be an error?
                 case let (.number(lhs), .radians(rhs), .divide):
-                    return .radians(fn(lhs, rhs)) // TODO: should this be a reciprocal radians type?
+                    return .number(fn(lhs, rhs)) // Represent reciprocal radians as a plain number
                 case let (.radians(lhs), .radians(rhs), _), let (.number(lhs), .radians(rhs), _),
                      let (.radians(lhs), .number(rhs), _):
                     return .radians(fn(lhs, rhs))

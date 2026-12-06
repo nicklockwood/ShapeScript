@@ -1161,6 +1161,31 @@ final class StandardLibraryTests: XCTestCase {
         }
     }
 
+    func testArcWithSectorAngleCalculatedFromCircumference() throws {
+        let program = try parse("""
+        define radius 70
+        define lumpWidth 20
+        define circumference radius * 2 * pi
+        define numSectors circumference / lumpWidth
+        define sectorAngleInDegrees (360 / numSectors)
+        define sectorAngleInHalfTurns (sectorAngleInDegrees / 180)
+
+        path {
+            arc {
+                orientation sectorAngleInHalfTurns / 2
+                angle (2 - sectorAngleInHalfTurns)
+            }
+        }
+        """)
+        let context = EvaluationContext(source: program.source, delegate: nil)
+        try program.evaluate(in: context)
+
+        let geometry = try XCTUnwrap(context.state.children.first?.value as? Geometry)
+        let path = try XCTUnwrap(geometry.path())
+        XCTAssertGreaterThan(path.points.count, 2)
+        XCTAssertFalse(path.isClosed)
+    }
+
     func testArcDetailIsScaledByAngle() throws {
         func pathFor(_ body: String) throws -> Path {
             let program = try parse("""

@@ -1694,6 +1694,7 @@ final class TypesystemTests: XCTestCase {
         XCTAssertThrowsError(try evaluate("pi", as: .halfturns))
         XCTAssertThrowsError(try evaluate("pi * 2", as: .halfturns))
         XCTAssertThrowsError(try evaluate("pi / 2", as: .halfturns))
+        XCTAssertThrowsError(try evaluate("asin(0.5) / 2", as: .halfturns))
     }
 
     func testRadiansMathTypes() {
@@ -1706,7 +1707,7 @@ final class TypesystemTests: XCTestCase {
         XCTAssertEqual(try evaluate("2 * pi / pi", as: .any), .number(2))
         XCTAssertEqual(try evaluate("-(2 * pi) / pi", as: .any), .number(-2))
         XCTAssertEqual(try evaluate("2 * pi * 0.5 + 2 // perimeter", as: .any), .number(.pi + 2))
-        XCTAssertEqual(try evaluate("180 / pi", as: .any), .radians(180 / .pi)) // TODO: should this error?
+        XCTAssertEqual(try evaluate("180 / pi", as: .any), .number(180 / .pi))
         XCTAssertEqual(try evaluate("pi * pi", as: .any), .number(.pi * .pi)) // TODO: should this error?
     }
 
