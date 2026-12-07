@@ -533,6 +533,25 @@ final class GeometryTests: XCTestCase {
         XCTAssertEqual(scene.geometry.merged().signedVolume, 1.0 / 6, accuracy: 1e-8)
     }
 
+    func testHullOfCircleAndPointProducesCone() throws {
+        let scene = try evaluate(parse("""
+        hull {
+            circle
+            point 0 0 1
+        }
+        """), delegate: nil)
+        let geometry = try XCTUnwrap(scene.children.first)
+        XCTAssertNil(geometry.path())
+        XCTAssertTrue(scene.build { false })
+        let mesh = try XCTUnwrap(geometry.cachedMesh)
+        XCTAssertTrue(mesh.isWatertight)
+        XCTAssertEqual(mesh.bounds.size, [1, 1, 1])
+        XCTAssertEqual(geometry.overestimatedBounds, mesh.bounds)
+        let transform = Transform(scale: [2, 3, 4], translation: [1, 2, 3])
+        XCTAssertEqual(geometry.exactBounds(with: transform), mesh.transformed(by: transform).bounds)
+        XCTAssertTrue(mesh.polygons.flatMap(\.vertices).contains { $0.position == .unitZ })
+    }
+
     func testRawPathHullRetainsItsProfileChild() throws {
         let scene = try evaluate(parse("hull { path { square } }"), delegate: nil)
         let geometry = try XCTUnwrap(scene.children.first)

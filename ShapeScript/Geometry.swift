@@ -605,7 +605,7 @@ public final class Geometry: Hashable, @unchecked Sendable {
             self._overestimatedBounds = GeometryType.lathe(paths, options).bounds
                 .union(Bounds(visibleChildren.filter(\.hasMesh).map(\.overestimatedBounds)))
         case .lathe, .fill, .extrude, .loft, .mesh, .hull:
-            self._overestimatedBounds = type.bounds.union(Bounds(visibleChildren.map(\.overestimatedBounds)))
+            self._overestimatedBounds = Bounds([type.bounds] + visibleChildren.map(\.overestimatedBounds))
         case .minkowski:
             self._overestimatedBounds = visibleChildren.reduce(.empty) {
                 $0.minkowskiSum(with: $1.overestimatedBounds)
@@ -2249,11 +2249,20 @@ private extension Geometry {
         case let .hull(vertices):
             let base = Mesh.convexHull(of: vertices, material: material, isCancelled: isCancelled)
             reportMeshBuild(0.25)
-            let meshes = ([base] + childMeshes(isCancelled) + childPathMeshes(isCancelled)).map {
-                $0.materialToVertexColors(material: material)
+            var meshes = childMeshes(isCancelled) + childPathMeshes(isCancelled)
+            if base.isEmpty, !vertices.isEmpty, let face = meshes.lazy.compactMap(\.polygons.first).first {
+                // A point or line cannot form a mesh on its own. Seed the hull of
+                // these vertices with a face already present in the input.
+                meshes.append(.convexHull(
+                    of: vertices + face.vertices, material: material, isCancelled: isCancelled
+                ))
+            } else {
+                meshes.insert(base, at: 0)
             }
             reportMeshBuild(0.5)
-            cachedMesh = .convexHull(of: meshes, isCancelled: isCancelled)
+            cachedMesh = .convexHull(of: meshes.map {
+                $0.materialToVertexColors(material: material)
+            }, isCancelled: isCancelled)
                 .vertexColorsToMaterial(material: material)
                 .replacing(material, with: nil)
         case .minkowski:
@@ -2425,7 +2434,8 @@ private extension Geometry {
             trackedMesh = combineOverlappingMeshes(meshes) { base, cutter in
                 if type == .difference { return base.subtracting(cutter, isCancelled: isCancelled) }
                 // Stenciling replaces the polygon material, so restore the base owner for each part.
-                let parts = Dictionary(grouping: base.polygons) { ($0.material as? OperandSurfaceMaterial)?.owner ?? -1
+                let parts = Dictionary(grouping: base.polygons) {
+                    ($0.material as? OperandSurfaceMaterial)?.owner ?? -1
                 }
                 return .merge(parts.sorted { $0.key < $1.key }.map { owner, polygons in
                     Mesh(polygons).stencil(cutter, isCancelled: isCancelled).mapPolygons { polygon in
@@ -2857,7 +2867,12 @@ public extension Geometry {
              .text, .path, .extrude, .lathe, .fill, .loft:
             assert(children.isEmpty)
             return type.bounds(with: transform)
-        case .hull, .mesh:
+        case let .hull(vertices):
+            let pointBounds = Bounds(vertices.map { $0.position.transformed(by: transform) })
+            return Bounds([pointBounds] + visibleChildren.map {
+                $0.exactBounds(with: $0.transform * transform, isCancelled)
+            })
+        case .mesh:
             return visibleChildren.reduce(type.bounds(with: transform)) {
                 $0.union($1.exactBounds(with: $1.transform * transform, isCancelled))
             }
