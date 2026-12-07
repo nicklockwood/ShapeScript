@@ -563,7 +563,8 @@ public final class Geometry: Hashable, @unchecked Sendable {
                 smoothing: geometry.smoothing,
                 transform: geometry.transform,
                 flipped: geometry.transform.isFlipped,
-                children: geometry.visibleChildren.map(flattenedCacheKey)
+                children: geometry.visibleChildren.map(flattenedCacheKey),
+                pointHullVersion: geometry.type.pointHullCacheVersion(smoothing: geometry.smoothing)
             )
         }
 
@@ -582,7 +583,8 @@ public final class Geometry: Hashable, @unchecked Sendable {
             transform: .identity,
             flipped: transform.isFlipped,
             children: childKeys,
-            tracksSurfaceOwners: operation.tracksSurfaceOwners && !visibleChildren.isEmpty ? true : nil
+            tracksSurfaceOwners: operation.tracksSurfaceOwners && !visibleChildren.isEmpty ? true : nil,
+            pointHullVersion: type.pointHullCacheVersion(smoothing: smoothing)
         )
 
         // Compute the overestimated, non-transformed bounds
@@ -1268,6 +1270,13 @@ extension Geometry {
 }
 
 private extension GeometryType {
+    func pointHullCacheVersion(smoothing: Angle?) -> Int? {
+        guard smoothing == nil, case let .hull(vertices) = self, !vertices.isEmpty else {
+            return nil
+        }
+        return 1
+    }
+
     var implicitUnion: Bool {
         if case .group(implicitUnion: true?) = self { return true }
         return false
@@ -1856,24 +1865,14 @@ private extension Geometry {
         visibleChildren.meshes(with: material, isCancelled)
     }
 
-    /// Returns hull-compatible meshes for semantic path children such as circles and squares.
+    /// Returns the path operands and their materials in the hull's local coordinates.
     /// Path-child vertices are intentionally generated here instead of being stored in
     /// `GeometryType.hull`, so exports can preserve the child semantics without also
     /// emitting duplicate fallback vertex geometry.
     /// - Note: Includes each child's material and transform, but not the receiver's transform.
-    func childPathMeshes(_ isCancelled: @escaping CancellationHandler) -> [Mesh] {
+    func childHullPaths(_ isCancelled: @escaping CancellationHandler) -> [(path: Path, material: Material)] {
         visibleChildren.compactMap { child in
-            guard let path = child.path(pretransformed: true) else {
-                return nil
-            }
-            let vertices = path
-                .subpaths
-                .flatMap(\.edgeVertices)
-            return .convexHull(
-                of: vertices,
-                material: child.material,
-                isCancelled: isCancelled
-            )
+            child.path(pretransformed: true, isCancelled: isCancelled).map { ($0, child.material) }
         }
     }
 
@@ -2247,9 +2246,34 @@ private extension Geometry {
         case let .loft(paths):
             cachedMesh = .loft(paths, isCancelled: isCancelled)
         case let .hull(vertices):
+            var meshes = childMeshes(isCancelled)
+            let profiles = childHullPaths(isCancelled)
+            if smoothing == nil, !vertices.isEmpty, meshes.allSatisfy(\.isEmpty),
+               profiles.count == 1, let profile = profiles.first,
+               profile.path.isClosed, profile.path.subpaths.count == 1,
+               let plane = profile.path.plane,
+               vertices.allSatisfy({ $0.compare(with: plane) != .coplanar })
+            {
+                let points = vertices.map {
+                    Path([PathPoint($0)]).materialToVertexColors(material: material)
+                }
+                let operands: [(path: Path, material: Mesh.Material?)] = [(profile.path, profile.material)] +
+                    points.map { ($0, material) }
+                reportMeshBuild(0.5)
+                cachedMesh = Mesh.convexHull(of: operands, isCancelled: isCancelled)
+                    .mapPolygons { $0.vertexColorsToMaterial(material: material) }
+                    .replacing(material, with: nil)
+                break
+            }
             let base = Mesh.convexHull(of: vertices, material: material, isCancelled: isCancelled)
             reportMeshBuild(0.25)
-            var meshes = childMeshes(isCancelled) + childPathMeshes(isCancelled)
+            meshes += profiles.map { profile in
+                .convexHull(
+                    of: profile.path.subpaths.flatMap(\.edgeVertices),
+                    material: profile.material,
+                    isCancelled: isCancelled
+                )
+            }
             if base.isEmpty, !vertices.isEmpty, let face = meshes.lazy.compactMap(\.polygons.first).first {
                 // A point or line cannot form a mesh on its own. Seed the hull of
                 // these vertices with a face already present in the input.

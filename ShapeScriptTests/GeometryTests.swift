@@ -539,7 +539,7 @@ final class GeometryTests: XCTestCase {
             circle
             point 0 0 1
         }
-        """), delegate: nil)
+        """), delegate: nil, cache: nil)
         let geometry = try XCTUnwrap(scene.children.first)
         XCTAssertNil(geometry.path())
         XCTAssertTrue(scene.build { false })
@@ -550,6 +550,98 @@ final class GeometryTests: XCTestCase {
         let transform = Transform(scale: [2, 3, 4], translation: [1, 2, 3])
         XCTAssertEqual(geometry.exactBounds(with: transform), mesh.transformed(by: transform).bounds)
         XCTAssertTrue(mesh.polygons.flatMap(\.vertices).contains { $0.position == .unitZ })
+        let profile = try XCTUnwrap(geometry.children.first?.path(pretransformed: true))
+        let expected = Mesh.convexHull(of: [profile, Path([.point(.unitZ)])])
+            .makeWatertight()
+            .detessellate()
+        XCTAssertEqual(
+            mesh.polygons.map { $0.vertices.map(\.normal) },
+            expected.polygons.map { $0.vertices.map(\.normal) }
+        )
+    }
+
+    func testHullOfCircleAndTwoPointsUsesPathHullShading() throws {
+        let scene = try evaluate(parse("""
+        hull {
+            circle
+            point -0.5 0 1
+            point 0.5 0 1
+        }
+        """), delegate: nil, cache: nil)
+        XCTAssertTrue(scene.build { false })
+        let geometry = try XCTUnwrap(scene.children.first)
+        let mesh = try XCTUnwrap(geometry.cachedMesh)
+        let profile = try XCTUnwrap(geometry.children.first?.path(pretransformed: true))
+        let paths = [profile, Path([.point(-0.5, 0, 1)]), Path([.point(0.5, 0, 1)])]
+        let expected = Mesh.convexHull(of: paths).makeWatertight().detessellate()
+        XCTAssertTrue(mesh.isWatertight)
+        XCTAssertEqual(mesh.signedVolume, expected.signedVolume, accuracy: epsilon)
+        XCTAssertEqual(
+            mesh.polygons.map { $0.vertices.map(\.normal) },
+            expected.polygons.map { $0.vertices.map(\.normal) }
+        )
+    }
+
+    func testHullOfCircleWithPointsOnBothSidesUsesPathHullShading() throws {
+        let scene = try evaluate(parse("""
+        hull {
+            circle
+            point 0 0 -1
+            point 0 0 1
+        }
+        """), delegate: nil, cache: nil)
+        XCTAssertTrue(scene.build { false })
+        let geometry = try XCTUnwrap(scene.children.first)
+        let mesh = try XCTUnwrap(geometry.cachedMesh)
+        let profile = try XCTUnwrap(geometry.children.first?.path(pretransformed: true))
+        let paths = [profile, Path([.point(0, 0, -1)]), Path([.point(0, 0, 1)])]
+        let expected = Mesh.convexHull(of: paths).makeWatertight().detessellate()
+        XCTAssertTrue(mesh.isWatertight)
+        XCTAssertEqual(mesh.bounds.size, [1, 1, 2])
+        XCTAssertEqual(mesh.signedVolume, expected.signedVolume, accuracy: epsilon)
+        XCTAssertEqual(
+            mesh.polygons.map { $0.vertices.map(\.normal) },
+            expected.polygons.map { $0.vertices.map(\.normal) }
+        )
+    }
+
+    func testPointHullKeepsProfileAndApexMaterials() throws {
+        let scene = try evaluate(parse("""
+        define profile {
+            roughness 0.8
+            circle
+        }
+        hull {
+            roughness 0.2
+            profile
+            point 0 0 1
+        }
+        """), delegate: nil, cache: nil)
+        XCTAssertTrue(scene.build { false })
+        let mesh = scene.geometry.merged()
+        XCTAssertTrue(mesh.isWatertight)
+        let caps = mesh.polygons.filter { $0.plane.normal == -.unitZ }
+        let sides = mesh.polygons.filter { $0.plane.normal.z > 0 }
+        XCTAssertFalse(caps.isEmpty)
+        XCTAssertFalse(sides.isEmpty)
+        XCTAssertTrue(caps.allSatisfy { ($0.material as? Material)?.roughness?.color?.alpha == 0.8 })
+        XCTAssertTrue(sides.allSatisfy { ($0.material as? Material)?.roughness?.color?.alpha == 0.2 })
+    }
+
+    func testPointHullHonorsExplicitFlatSmoothing() throws {
+        let scene = try evaluate(parse("""
+        hull {
+            smoothing 0
+            circle
+            point 0 0 1
+        }
+        """), delegate: nil, cache: nil)
+        XCTAssertTrue(scene.build { false })
+        let mesh = try XCTUnwrap(scene.children.first?.cachedMesh)
+        XCTAssertTrue(mesh.isWatertight)
+        XCTAssertTrue(mesh.polygons.allSatisfy { face in
+            face.vertices.allSatisfy { $0.normal.isApproximatelyEqual(to: face.plane.normal) }
+        })
     }
 
     func testRawPathHullRetainsItsProfileChild() throws {

@@ -34,6 +34,27 @@ final class GeometryCacheTests: XCTestCase {
         XCTAssertEqual(try decoder.decode(GeometryType.self, from: encoder.encode(implicit)), implicit)
     }
 
+    func testPointHullWithDefaultNormalsDoesNotReuseOldDiskMesh() throws {
+        let directory = makeTemporaryCacheDirectory()
+        defer { removeTemporaryCacheDirectory(directory) }
+        let diskCache = makeDiskCache(directory: directory)
+        let cache = makeCache(diskCache: diskCache)
+        let scene = try evaluate(parse("""
+        hull {
+            circle
+            point 0 0 1
+        }
+        """), delegate: nil, cache: cache)
+        let hull = try XCTUnwrap(scene.children.first)
+        var oldKey = hull.cacheKey
+        oldKey.pointHullVersion = nil
+        try diskCache.setValue(CachedMesh(.cube(size: [2, 2, 2])), forKey: oldKey)
+        XCTAssertNotNil(diskCache.value(forKey: oldKey))
+        XCTAssertNil(cache[mesh: hull])
+        XCTAssertTrue(scene.build { false })
+        XCTAssertEqual(hull.cachedMesh?.bounds.size, [1, 1, 1])
+    }
+
     private func makeCache(
         directory: URL? = nil,
         diskWritePolicy: GeometryCache.DiskWritePolicy? = nil
