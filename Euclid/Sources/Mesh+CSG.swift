@@ -528,7 +528,46 @@ public extension Mesh {
         material: Material? = nil,
         isCancelled: CancellationHandler = { false }
     ) -> Mesh {
-        convexHull(of: paths.flatMap(\.edgeVertices), material: material, isCancelled: isCancelled)
+        convexHull(of: paths.map { (path: $0, material: material) }, isCancelled: isCancelled)
+    }
+
+    /// Computes the convex hull of paths with individual materials.
+    /// - Parameters:
+    ///   - paths: A collection of paths paired with their optional materials.
+    ///   - isCancelled: Callback used to cancel the operation.
+    /// - Returns: A new mesh representing the convex hull around the inputs.
+    static func convexHull(
+        of paths: some Collection<(path: Path, material: Material?)>,
+        isCancelled: CancellationHandler = { false }
+    ) -> Mesh {
+        let vertices = paths.lazy.flatMap { operand in
+            operand.path.edgeVertices.lazy.map { (vertex: $0, material: operand.material) }
+        }
+        let hull = convexHull(of: vertices, isCancelled)
+        guard !hull.isEmpty, paths.count > 1,
+              let profile = paths.first(where: {
+                  $0.path.isClosed && $0.path.points.count > 3 && $0.path.subpaths.count == 1
+              }),
+              let plane = profile.path.plane
+        else {
+            return hull
+        }
+        let points = paths.filter { $0.path.points.count == 1 }
+        guard points.count == paths.count - 1 else {
+            return hull
+        }
+        let pointsBySide = Dictionary(grouping: points) { $0.path.points[0].compare(with: plane) }
+        guard pointsBySide[.coplanar] == nil else {
+            return hull
+        }
+        let sideMaterials: [PlaneComparison: Material?] = pointsBySide.compactMapValues { points in
+            let material = points[0].material
+            return points.dropFirst().allSatisfy { $0.material == material } ? .some(material) : nil
+        }
+        return hull.withProfileHullShading(
+            profile: profile.path, plane: plane,
+            capMaterial: profile.material, sideMaterials: sideMaterials, isCancelled: isCancelled
+        )
     }
 
     /// Computes the convex hull of a set of path points.
@@ -555,16 +594,7 @@ public extension Mesh {
         material: Material? = nil,
         isCancelled: CancellationHandler = { false }
     ) -> Mesh {
-        var verticesByPosition = [Vector: [HullVertexMatch]]()
-        for v in vertices {
-            verticesByPosition[v.position, default: []].append(HullVertexMatch(
-                faceNormal: v.normal,
-                material: material,
-                vertex: v,
-                weight: 1
-            ))
-        }
-        return convexHull(of: verticesByPosition, material: material, isCancelled)
+        convexHull(of: vertices.lazy.map { (vertex: $0, material: material) }, fallbackMaterial: material, isCancelled)
     }
 
     /// Computes the convex hull of a set of points.
@@ -1490,6 +1520,72 @@ private extension [Polygon] {
         }
         assert(groupedByPlane { false }.allSatisfy(\.polygons.coplanarPolygonsAreConvex))
         return true
+    }
+}
+
+private extension Mesh {
+    static func convexHull(
+        of vertices: some Sequence<(vertex: Vertex, material: Material?)>,
+        fallbackMaterial: Material? = nil,
+        _ isCancelled: CancellationHandler
+    ) -> Mesh {
+        var verticesByPosition = [Vector: [HullVertexMatch]]()
+        for (vertex, material) in vertices {
+            verticesByPosition[vertex.position, default: []].append(HullVertexMatch(
+                faceNormal: vertex.normal,
+                material: material,
+                vertex: vertex,
+                weight: 1
+            ))
+        }
+        return convexHull(of: verticesByPosition, material: fallbackMaterial, isCancelled)
+    }
+
+    func withProfileHullShading(
+        profile: Path,
+        plane: Plane,
+        capMaterial: Material?,
+        sideMaterials: [PlaneComparison: Material?],
+        isCancelled: CancellationHandler
+    ) -> Mesh {
+        let curvedPositions = Set(profile.points.lazy.filter(\.isCurved).map(\.position))
+        var normalsBySide = [PlaneComparison: [Vector: [Vector]]]()
+        for (index, face) in polygons.enumerated() {
+            if index.isMultiple(of: cancellationCheckInterval), isCancelled() {
+                return .empty
+            }
+            let side = face.compare(with: plane)
+            // Faces crossing the profile do not have a ridge to shade separately.
+            guard side != .spanning else { return self }
+            guard side != .coplanar else { continue }
+            let normal = face.plane.normal
+            for vertex in face.vertices where curvedPositions.contains(vertex.position) {
+                // A coplanar surface contributes once regardless of its triangulation.
+                let normals = normalsBySide[side]?[vertex.position] ?? []
+                if !normals.contains(where: { $0.isApproximatelyEqual(to: normal) }) {
+                    normalsBySide[side, default: [:]][vertex.position, default: []].append(normal)
+                }
+            }
+        }
+        let sideNormals = normalsBySide.mapValues { $0.mapValues { $0.reduce(.zero, +) } }
+        let hull = mapPolygons { face in
+            let side = face.compare(with: plane)
+            guard side != .coplanar else {
+                return face.flatteningNormals().withMaterial(capMaterial)
+            }
+            let normals = sideNormals[side] ?? [:]
+            return Polygon(
+                unchecked: face.vertices.map {
+                    $0.withNormal(normals[$0.position] ?? face.plane.normal)
+                },
+                plane: face.plane,
+                isConvex: face.isConvex,
+                sanitizeNormals: false,
+                material: sideMaterials[side] ?? face.material,
+                id: face.id
+            )
+        }
+        return isCancelled() ? .empty : hull
     }
 }
 
