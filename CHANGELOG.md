@@ -1,5 +1,13 @@
 # Change Log
 
+## [1.12.7](https://github.com/nicklockwood/ShapeScript/releases/tag/1.12.7) (2026-12-07)
+
+- Fixed hulls dropping standalone points when combined with paths
+- Improved shading on hulls of curved paths and standalone points
+- Fixed gaps when insetting paths with nearly matching endpoints
+- Fixed bounds unions dropping single-point bounds
+- Bumped Euclid to version 0.10.10
+
 ## [1.12.6](https://github.com/nicklockwood/ShapeScript/releases/tag/1.12.6) (2026-12-06)
 
 - Fixed angle unit handling in arithmetic and rounding
