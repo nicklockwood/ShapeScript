@@ -176,18 +176,14 @@ final class RealityKitGeometryTests: XCTestCase {
         let references = try await scene(material, vertexColors: true).realityKitEntityReferences()
         let entity = try XCTUnwrap(references.first?.entity as? ModelEntity)
         let shader = try XCTUnwrap(entity.model?.materials.first as? ShaderGraphMaterial)
-        switch shader.getParameter(name: "normalTexture") {
-        case let .texture(texture): XCTAssertEqual(texture.resource, reduced.resource)
-        case let .textureResource(resource): XCTAssertEqual(resource, reduced.resource)
-        default: XCTFail("Missing normal map on vertex-color material")
-        }
+        try await assertTextureParameter("normalTexture", in: shader, matches: reduced.resource)
     }
 
     @available(macOS 15.0, iOS 18.0, tvOS 26.0, visionOS 2.0, *)
     @MainActor func testAllMaterialTexturesSurviveBothPaths() async throws {
         var material = ShapeScript.Material()
         material.albedo = .texture(.checkerboard.withIntensity(0.8))
-        material.opacity = .texture(.checkerboard.withIntensity(0.6))
+        material.opacity = try .texture(Texture.checkerboard.tinted(by: .gray).withIntensity(0.6))
         material.normals = .checkerboard
         material.roughness = .texture(.checkerboard.withIntensity(0.4))
         material.metallicity = .texture(.checkerboard.withIntensity(0.7))
@@ -233,15 +229,77 @@ final class RealityKitGeometryTests: XCTestCase {
             ("roughnessTexture", roughness),
             ("metallicTexture", metallic),
         ] {
-            switch shader.getParameter(name: name) {
-            case let .texture(texture): XCTAssertEqual(texture.resource, expected.resource)
-            case let .textureResource(resource): XCTAssertEqual(resource, expected.resource)
-            default: XCTFail("Missing texture: \(name)")
-            }
+            try await assertTextureParameter(name, in: shader, matches: expected.resource)
         }
         XCTAssertEqual(shader.getParameter(name: "roughness"), .float(0.4))
         XCTAssertEqual(shader.getParameter(name: "metallic"), .float(0.7))
         XCTAssertEqual(shader.getParameter(name: "emissiveIntensity"), .float(1.5))
+    }
+
+    @available(macOS 15.0, iOS 18.0, tvOS 26.0, visionOS 2.0, *)
+    @MainActor private func assertTextureParameter(
+        _ name: String,
+        in shader: ShaderGraphMaterial,
+        matches expected: TextureResource,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) async throws {
+        let actual: TextureResource
+        switch shader.getParameter(name: name) {
+        case let .texture(texture): actual = texture.resource
+        case let .textureResource(resource): actual = resource
+        default: return XCTFail("Missing texture: \(name)", file: file, line: line)
+        }
+        guard actual.width == expected.width, actual.height == expected.height else {
+            return XCTFail("Unexpected dimensions for \(name)", file: file, line: line)
+        }
+
+        // A shader parameter can return a different TextureResource wrapper for the same image.
+        let device = try XCTUnwrap(MTLCreateSystemDefaultDevice(), file: file, line: line)
+        let actualBytes = try await textureBytes(actual, format: .rgba8Unorm, bytesPerPixel: 4, device: device)
+        let expectedBytes = try await textureBytes(expected, format: .rgba8Unorm, bytesPerPixel: 4, device: device)
+        XCTAssertTrue(actualBytes == expectedBytes, "Unexpected pixels for \(name)", file: file, line: line)
+    }
+
+    @available(macOS 15.0, iOS 18.0, tvOS 26.0, visionOS 2.0, *)
+    @MainActor private func textureBytes(
+        _ resource: TextureResource,
+        format: MTLPixelFormat,
+        bytesPerPixel: Int,
+        device: MTLDevice
+    ) async throws -> [UInt8] {
+        let descriptor = MTLTextureDescriptor.texture2DDescriptor(
+            pixelFormat: format,
+            width: resource.width,
+            height: resource.height,
+            mipmapped: false
+        )
+        descriptor.usage = [.shaderRead, .shaderWrite, .renderTarget]
+        let texture = try XCTUnwrap(device.makeTexture(descriptor: descriptor))
+        try await resource.copy(to: texture)
+        #if os(macOS)
+        if texture.storageMode == .managed {
+            let commandBuffer = try XCTUnwrap(device.makeCommandQueue()?.makeCommandBuffer())
+            let blitEncoder = try XCTUnwrap(commandBuffer.makeBlitCommandEncoder())
+            blitEncoder.synchronize(resource: texture)
+            blitEncoder.endEncoding()
+            await withCheckedContinuation { continuation in
+                commandBuffer.addCompletedHandler { _ in continuation.resume() }
+                commandBuffer.commit()
+            }
+            XCTAssertEqual(commandBuffer.status, .completed)
+        }
+        #endif
+
+        let bytesPerRow = texture.width * bytesPerPixel
+        var bytes = [UInt8](repeating: 0, count: bytesPerRow * texture.height)
+        texture.getBytes(
+            &bytes,
+            bytesPerRow: bytesPerRow,
+            from: MTLRegionMake2D(0, 0, texture.width, texture.height),
+            mipmapLevel: 0
+        )
+        return bytes
     }
 
     @available(macOS 15.0, iOS 18.0, tvOS 26.0, visionOS 2.0, *)
@@ -276,16 +334,9 @@ final class RealityKitGeometryTests: XCTestCase {
             let converted = try XCTUnwrap(entity.model?.materials.first as? PhysicallyBasedMaterial)
             guard case let .transparent(opacity) = converted.blending else { return XCTFail("Expected opacity mask") }
             let resource = try XCTUnwrap(opacity.texture?.resource)
-            let descriptor = MTLTextureDescriptor.texture2DDescriptor(
-                pixelFormat: resource.pixelFormat,
-                width: 2,
-                height: 1,
-                mipmapped: false
-            )
-            descriptor.storageMode = .shared
-            descriptor.usage = [.shaderRead, .shaderWrite, .renderTarget]
-            let texture = try XCTUnwrap(device.makeTexture(descriptor: descriptor))
-            try await resource.copy(to: texture)
+            guard resource.width == expected.count, resource.height == 1 else {
+                return XCTFail("Unexpected opacity mask dimensions")
+            }
             let stride: Int
             let red: Int
             switch resource.pixelFormat {
@@ -294,9 +345,13 @@ final class RealityKitGeometryTests: XCTestCase {
             case .bgra8Unorm: stride = 4; red = 2
             default: return XCTFail("Unexpected data format: \(resource.pixelFormat)")
             }
-            var actual = [UInt8](repeating: 0, count: 2 * stride)
-            texture.getBytes(&actual, bytesPerRow: 2 * stride, from: MTLRegionMake2D(0, 0, 2, 1), mipmapLevel: 0)
-            for index in 0 ..< 2 {
+            let actual = try await textureBytes(
+                resource,
+                format: resource.pixelFormat,
+                bytesPerPixel: stride,
+                device: device
+            )
+            for index in expected.indices {
                 XCTAssertEqual(Double(actual[index * stride + red]), Double(expected[index]), accuracy: 1)
             }
         }

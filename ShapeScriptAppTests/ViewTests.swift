@@ -212,6 +212,8 @@ final class ViewTests: XCTestCase {
     @available(macOS 13.0, *)
     func testLoadingIndicatorTransitionsBetweenSpinnerAndProgress() async throws {
         let indicator = ProgressView(frame: .zero)
+        indicator.setFrameSize(indicator.fittingSize)
+        indicator.layoutSubtreeIfNeeded()
         let spinner = try XCTUnwrap(indicator.subviews.compactMap { $0 as? NSProgressIndicator }.first)
         let ring = try XCTUnwrap(indicator.subviews.compactMap { $0 as? CircularProgressView }.first)
         defer { indicator.isActive = false }
@@ -247,6 +249,8 @@ final class ViewTests: XCTestCase {
     @available(macOS 13.0, *)
     func testShortLoadingIndicatorFadesOutAndRestartsWithSpinner() async throws {
         let indicator = ProgressView(frame: .zero)
+        indicator.setFrameSize(indicator.fittingSize)
+        indicator.layoutSubtreeIfNeeded()
         let spinner = try XCTUnwrap(indicator.subviews.compactMap { $0 as? NSProgressIndicator }.first)
         let ring = try XCTUnwrap(indicator.subviews.compactMap { $0 as? CircularProgressView }.first)
         defer { indicator.isActive = false }
