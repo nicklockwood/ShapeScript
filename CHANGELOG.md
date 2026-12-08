@@ -1,5 +1,14 @@
 # Change Log
 
+## [1.12.8](https://github.com/nicklockwood/ShapeScript/releases/tag/1.12.8) (2026-12-08)
+
+- Fixed gaps at joins between arcs with nearly matching endpoints
+- Fixed opening moved documents in an external editor on macOS
+- Fixed short edges on separate contours interfering with path joins
+- Fixed assertions when closing paths with nearly matching endpoints
+- Fixed flaky loading indicator and RealityKit texture tests
+- Bumped Euclid to version 0.10.11
+
 ## [1.12.7](https://github.com/nicklockwood/ShapeScript/releases/tag/1.12.7) (2026-12-07)
 
 - Fixed hulls dropping standalone points when combined with paths
