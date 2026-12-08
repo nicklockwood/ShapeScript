@@ -436,8 +436,13 @@ public extension Path {
             return self
         }
         switch storage {
-        case let .points(points):
-            return .init(unchecked: .points(points + [points[0]]), plane: plane, windingRule: windingRule)
+        case var .points(points):
+            if points.endpointsMeetWithinJoiningTolerance {
+                points[points.count - 1] = points[0]
+            } else {
+                points.append(points[0])
+            }
+            return .init(unchecked: .points(sanitizePoints(points)), plane: plane, windingRule: windingRule)
         case let .subpaths(subpaths):
             return .init(unchecked: .subpaths(subpaths.map { $0.closed() }), plane: plane, windingRule: windingRule)
         }
@@ -485,25 +490,28 @@ public extension Path {
             self = subpaths.first ?? .empty
             return
         }
-        let d = subpaths.flatMap(\.undirectedEdges).reduce(epsilon) { min($0, $1.length / 2) }
         var pathpoints: [[PathPoint]] = subpaths.map { $0.points }
         outer: do {
             for (i, p) in pathpoints.enumerated() where !pointsAreClosed(unchecked: p) {
+                let position = p.last!.position
+                let tolerance = p.endJoinTolerance
                 for (j, q) in pathpoints.enumerated() where i != j && !pointsAreClosed(unchecked: q) {
-                    let position = p.last!.position
-                    if position.isApproximatelyEqual(to: q.first!.position, absoluteTolerance: d) {
+                    if position.isApproximatelyEqual(
+                        to: q.first!.position, absoluteTolerance: min(tolerance, q.startJoinTolerance)
+                    ) {
                         pathpoints[i][pathpoints[i].count - 1].isCurved = p.last!.isCurved || q.first!.isCurved
                         pathpoints[i] += q.dropFirst()
-                    } else if position.isApproximatelyEqual(to: q.last!.position, absoluteTolerance: d) {
+                    } else if position.isApproximatelyEqual(
+                        to: q.last!.position, absoluteTolerance: min(tolerance, q.endJoinTolerance)
+                    ) {
                         pathpoints[i][pathpoints[i].count - 1].isCurved = p.last!.isCurved || q.last!.isCurved
                         pathpoints[i] += q.dropLast().reversed()
                     } else {
                         continue
                     }
                     let end = pathpoints[i].count - 1
-                    let startPosition = p[0].position
-                    if pathpoints[i][end].position.isApproximatelyEqual(to: startPosition, absoluteTolerance: d) {
-                        pathpoints[i][end].position = startPosition
+                    if pathpoints[i].endpointsMeetWithinJoiningTolerance {
+                        pathpoints[i][end].position = p[0].position
                     }
                     pathpoints.remove(at: j)
                     continue outer
@@ -1854,6 +1862,22 @@ extension Collection<Polygon> {
 }
 
 private extension [PathPoint] {
+    var startJoinTolerance: Double {
+        guard let first, let second = dropFirst().first else { return 0 }
+        return Swift.min(epsilon, (second.position - first.position).length / 2)
+    }
+
+    var endJoinTolerance: Double {
+        guard let last, let penultimate = dropLast().last else { return 0 }
+        return Swift.min(epsilon, (last.position - penultimate.position).length / 2)
+    }
+
+    var endpointsMeetWithinJoiningTolerance: Bool {
+        guard let first, let last else { return false }
+        let tolerance = Swift.min(startJoinTolerance, endJoinTolerance)
+        return first.position.isApproximatelyEqual(to: last.position, absoluteTolerance: tolerance)
+    }
+
     func rotatedToCanonicalStart() -> [PathPoint] {
         guard first?.position == last?.position else {
             return self
