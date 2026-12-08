@@ -52,18 +52,25 @@ final class FileMonitor: @unchecked Sendable {
         modified = Date.timeIntervalSinceReferenceDate
     }
 
+    #if os(macOS)
+    func resolveBookmarkedURL() -> URL? {
+        guard let bookmark else { return nil }
+        var isStale = false
+        return try? URL(
+            resolvingBookmarkData: bookmark,
+            options: [.withSecurityScope, .withoutUI],
+            relativeTo: nil,
+            bookmarkDataIsStale: &isStale
+        )
+    }
+    #endif
+
     func move(to url: URL) {
         #if os(macOS)
         // Renew access using the bookmark from before the move
         var bookmarkURL = url
-        var isStale = false
-        if let bookmark,
-           let resolvedURL = try? URL(
-               resolvingBookmarkData: bookmark,
-               options: [.withSecurityScope, .withoutUI],
-               relativeTo: nil,
-               bookmarkDataIsStale: &isStale
-           ), resolvedURL.standardizedFileURL == url.standardizedFileURL
+        if let resolvedURL = resolveBookmarkedURL(),
+           resolvedURL.standardizedFileURL == url.standardizedFileURL
         {
             if !securityScopedResources.contains(resolvedURL), resolvedURL.startAccessingSecurityScopedResource() {
                 securityScopedResources.insert(resolvedURL)

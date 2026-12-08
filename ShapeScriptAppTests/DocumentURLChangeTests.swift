@@ -991,6 +991,34 @@ final class DocumentURLChangeTests: XCTestCase {
         }
     }
 
+    #if os(macOS)
+
+    func testEditorResolvesMovedDocumentBeforeFileURLUpdates() throws {
+        let manager = FileManager.default
+        let directory = manager.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let destination = directory.appendingPathComponent("Moved")
+        try manager.createDirectory(at: destination, withIntermediateDirectories: true)
+        defer { try? manager.removeItem(at: directory) }
+        let oldURL = directory.appendingPathComponent("Model.shape")
+        let newURL = destination.appendingPathComponent("Model.shape")
+        try "cube".write(to: oldURL, atomically: true, encoding: .utf8)
+
+        let document = Document()
+        defer { document.close() }
+        document.fileURL = oldURL
+        XCTAssertEqual(document.editorDocumentURL, oldURL)
+
+        try manager.moveItem(at: oldURL, to: newURL)
+        XCTAssertEqual(document.fileURL, oldURL)
+        XCTAssertFalse(manager.fileExists(atPath: oldURL.path))
+        XCTAssertEqual(document.editorDocumentURL?.resolvingSymlinksInPath(), newURL.resolvingSymlinksInPath())
+
+        document.fileURL = newURL
+        XCTAssertEqual(document.editorDocumentURL, newURL)
+    }
+
+    #endif
+
     func testRefreshAfterDocumentURLChangeUpdatesMonitorViewsAndCallbacks() throws {
         let directoryURL = URL(fileURLWithPath: NSTemporaryDirectory())
             .appendingPathComponent(UUID().uuidString)

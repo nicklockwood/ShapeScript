@@ -153,8 +153,17 @@ final class Document: NSDocument, @preconcurrency DocumentProtocol, @unchecked S
         handleEditorPopupAction(for: sender, in: windowForSheet)
     }
 
-    private func openFileInEditor(_ fileURL: URL?) {
-        guard let fileURL else {
+    var editorDocumentURL: URL? {
+        guard let fileURL, !FileManager.default.fileExists(atPath: fileURL.path) else {
+            return fileURL
+        }
+        // AppKit can still report the old path while handling a move notification.
+        return fileMonitor?.resolveBookmarkedURL() ?? fileURL
+    }
+
+    private func openFileInEditor(_ sourceURL: URL?) {
+        let sourceURL = sourceURL == fileURL ? nil : sourceURL
+        guard let fileURL = sourceURL ?? editorDocumentURL else {
             return
         }
         guard settings.userDidChooseEditor, let editor = settings.selectedEditor else {
@@ -177,7 +186,7 @@ final class Document: NSDocument, @preconcurrency DocumentProtocol, @unchecked S
                 case .alertFirstButtonReturn:
                     self.settings.userDidChooseEditor = true
                     self.didSelectEditor(popup)
-                    self.openFileInEditor(fileURL)
+                    self.openFileInEditor(sourceURL)
                 default:
                     break
                 }
@@ -186,11 +195,15 @@ final class Document: NSDocument, @preconcurrency DocumentProtocol, @unchecked S
         }
 
         let configuration = NSWorkspace.OpenConfiguration()
+        let accessingFile = fileURL.startAccessingSecurityScopedResource()
         NSWorkspace.shared.open(
             [fileURL],
             withApplicationAt: editor.url,
             configuration: configuration
         ) { [weak self] _, error in
+            if accessingFile {
+                fileURL.stopAccessingSecurityScopedResource()
+            }
             guard let error else {
                 return
             }
@@ -202,7 +215,7 @@ final class Document: NSDocument, @preconcurrency DocumentProtocol, @unchecked S
     }
 
     @objc func openInEditor(_: AnyObject) {
-        openFileInEditor(errorURL ?? selectedGeometry?.sourceLocation?.file ?? fileURL)
+        openFileInEditor(errorURL ?? selectedGeometry?.sourceLocation?.file)
     }
 
     @objc func grantAccess(_: Any?) {
@@ -255,7 +268,7 @@ final class Document: NSDocument, @preconcurrency DocumentProtocol, @unchecked S
         actionSheet.informativeText = modelInfo
         actionSheet.addButton(withTitle: "OK")
         actionSheet.addButton(withTitle: "Open in Editor")
-        let fileURL = selectedGeometry?.sourceLocation?.file ?? fileURL
+        let sourceURL = selectedGeometry?.sourceLocation?.file
         let window = windowForSheet
         var escapeKeyMonitor: Any?
         if let window {
@@ -273,7 +286,7 @@ final class Document: NSDocument, @preconcurrency DocumentProtocol, @unchecked S
             }
             switch response {
             case .alertSecondButtonReturn:
-                self?.openFileInEditor(fileURL)
+                self?.openFileInEditor(sourceURL)
             default:
                 break
             }
