@@ -316,6 +316,45 @@ final class GeometryTests: XCTestCase {
         XCTAssertGreaterThan(path.bounds.size.z, 0)
     }
 
+    func testJoinedArcsCloseBeforeInsetting() throws {
+        let source = """
+        detail 64
+        define sectorAngle (360 / (35 * 2 * abs(pi) / 20) / 180)
+        define longArc path {
+            arc {
+                size 52.5
+                orientation sectorAngle / 2
+                angle (2 - sectorAngle)
+            }
+        }
+        define seam longArc.points.last.position
+        define profile {
+            path {
+                longArc
+                SEAM_POINT
+                arc {
+                    size 52.5
+                    orientation -sectorAngle / 2
+                    angle sectorAngle
+                }
+            }
+        }
+        profile
+        inset profile 2
+        difference {
+            profile
+            inset profile 2
+        }
+        """
+        for seamPoint in ["", "point seam.x seam.y", "point (seam.x + 0.0000000001) seam.y"] {
+            let script = source.replacingOccurrences(of: "SEAM_POINT", with: seamPoint)
+            let scene = try evaluate(parse(script), delegate: nil)
+            let paths = scene.children.compactMap { $0.path() }
+            XCTAssertEqual(paths.map(\.isClosed), [true, true, true], seamPoint)
+            XCTAssertEqual(paths.map(\.subpaths.count), [1, 1, 2], seamPoint)
+        }
+    }
+
     func testInsetPathOperationsMatchesInsetOfResult() throws {
         for operation in ["union", "difference", "intersection", "xor", "hull", "minkowski"] {
             let profile = """

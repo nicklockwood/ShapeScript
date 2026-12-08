@@ -421,8 +421,16 @@ extension Symbols {
                 case let .point(point):
                     points.append(point)
                 case let .path(path):
-                    if !path.isClosed, let point = path.points.first, !points.isEmpty {
-                        points.append(point.curved(false))
+                    if !path.isClosed, let start = path.points.first, let first = points.first {
+                        if let previous = subpaths.last, !previous.isClosed,
+                           previous.points.last?.position == first.position,
+                           points.allSatisfy({ ($0.position - start.position).isZero })
+                        {
+                            // Let Euclid join the paths without a tiny connector at the seam.
+                            points.removeAll()
+                        } else {
+                            points.append(start.curved(false))
+                        }
                     }
                     endPath()
                     subpaths.append(path)
