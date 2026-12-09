@@ -2891,6 +2891,7 @@ final class InterpreterTests: XCTestCase {
             ("", "mitreLimit 1", .ratio(1)),
             ("miterLimit 2", "", .ratio(2)),
             ("miterLimit 2", "miterLimit 1", .ratio(1)),
+            ("miterLimit 2", "miterLimit infinity", .infinity),
             ("miterLimit 2", "miterLimit ()", .infinity),
         ] {
             let scene = try evaluate(parse("""
@@ -3101,17 +3102,19 @@ final class InterpreterTests: XCTestCase {
         XCTAssertEqual(scene.children.first?.children.map(\.type), [.square])
     }
 
-    func testMiterLimitGetterReturnsEmptyTupleWhenUnlimited() throws {
+    func testMiterLimitGetterDistinguishesUnsetFromInfinity() throws {
         let delegate = TestDelegate()
         let program = """
-        print miterLimit
+        assert miterLimit = ()
         miterLimit 1
         print miterLimit
-        miterLimit ()
+        miterLimit infinity
         print miterLimit
+        miterLimit ()
+        assert miterLimit = ()
         """
         XCTAssertNoThrow(try evaluate(parse(program), delegate: delegate))
-        XCTAssertEqual(delegate.log, [1])
+        XCTAssertEqual(delegate.log, [1, Double.infinity])
     }
 
     func testInvokeExtrudeWithMultipleArguments() throws {

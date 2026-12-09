@@ -88,6 +88,20 @@ define isBrightColor averageColor >= 0.5
 print isBrightColor // prints true or false
 ```
 
+## Infinity
+
+The built-in `infinity` symbol represents positive infinity. Use `-infinity` for negative infinity. Both values can be printed and used in numeric expressions and comparisons.
+
+You can use `infinity` as a limit when a calculation has no upper bound.
+
+```swift
+define limit infinity
+print min(42 limit) // prints 42
+print -limit // prints -infinity
+```
+
+Geometry settings such as `size`, `position` and `orientation` require finite values. To check a numeric result before using it in geometry, use `abs(value) < infinity`.
+
 ## Linear Algebra
 
 As well as operating on individual numbers, some operators can be used with [vectors or tuples](literals.md#vectors-and-tuples). To multiply or divide a tuple of numbers by a scalar value you can use:

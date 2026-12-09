@@ -127,14 +127,14 @@ final class LoggingTests: XCTestCase {
 
     func testLogInfinity() {
         let input = Double.infinity
-        XCTAssertEqual(input.logDescription, "∞")
-        XCTAssertEqual(input.nestedLogDescription, "∞")
+        XCTAssertEqual(input.logDescription, "infinity")
+        XCTAssertEqual(input.nestedLogDescription, "infinity")
     }
 
     func testLogNegativeInfinity() {
         let input = -Double.infinity
-        XCTAssertEqual(input.logDescription, "-∞")
-        XCTAssertEqual(input.nestedLogDescription, "-∞")
+        XCTAssertEqual(input.logDescription, "-infinity")
+        XCTAssertEqual(input.nestedLogDescription, "-infinity")
     }
 
     func testNegativeZero() {

@@ -534,6 +534,28 @@ final class StandardLibraryTests: XCTestCase {
         XCTAssertNoThrow(try program.evaluate(in: context))
     }
 
+    func testTextWrapWidthTreatsInfinityAsOmitted() throws {
+        let scene = try evaluate(parse("""
+        text "Hello, World!"
+        text {
+            wrapwidth infinity
+            "Hello, World!"
+        }
+        text {
+            wrapwidth 3
+            "Hello, World!"
+        }
+        """), delegate: nil)
+
+        let paths = scene.children.compactMap { geometry -> TextPath? in
+            guard case let .text(path) = geometry.type else { return nil }
+            return path
+        }
+        let unwrapped = try XCTUnwrap(paths.first)
+        XCTAssertEqual(paths.map(\.wrapWidth), [nil, nil, 3])
+        XCTAssertEqual(Array(paths.prefix(2)), [unwrapped, unwrapped])
+    }
+
     func testDetailInBlock() throws {
         let program = try parse("""
         define foo {
@@ -1111,7 +1133,7 @@ final class StandardLibraryTests: XCTestCase {
     func testNonFiniteNumbersCanBePrintedAndUsedInFunctions() throws {
         let program = try parse("""
         option reportLimit 0
-        define positive 1 / 0
+        define positive infinity
         define negative -positive
         define identity(value) { value }
         define infinite() { 1 / 0 }
@@ -1155,6 +1177,21 @@ final class StandardLibraryTests: XCTestCase {
             let range = try XCTUnwrap(source.range(of: argument))
             XCTAssertThrowsError(try evaluate(parse(source), delegate: nil), source) { error in
                 XCTAssertEqual(error as? RuntimeError, RuntimeError(.nonFiniteValue, at: range), source)
+            }
+        }
+    }
+
+    func testMiterLimitAndWrapWidthRejectNegativeValuesAndNaN() throws {
+        for argument in ["-1", "-infinity", "(0 / 0)"] {
+            for (source, subject) in [
+                ("miterLimit \(argument)", "Miter limit"),
+                ("text { wrapwidth \(argument) }", "Wrap width"),
+            ] {
+                let range = try XCTUnwrap(source.range(of: argument))
+                XCTAssertThrowsError(try evaluate(parse(source), delegate: nil), source) { error in
+                    let expected = RuntimeError(.custom("\(subject) must be non-negative"), at: range)
+                    XCTAssertEqual(error as? RuntimeError, expected, source)
+                }
             }
         }
     }

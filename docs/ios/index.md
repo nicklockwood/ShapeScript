@@ -114,6 +114,7 @@
     - [Expressions](expressions.md)
         - [Operators](expressions.md#operators)
         - [Equality and Comparison](expressions.md#equality-and-comparison)
+        - [Infinity](expressions.md#infinity)
         - [Linear Algebra](expressions.md#linear-algebra)
         - [Boolean Algebra](expressions.md#boolean-algebra)
         - [Ranges](expressions.md#ranges)

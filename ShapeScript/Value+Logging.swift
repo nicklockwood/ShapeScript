@@ -55,8 +55,8 @@ extension Double: Loggable {
         formatter.numberStyle = .decimal
         formatter.maximumFractionDigits = 4
         formatter.usesGroupingSeparator = false
-        formatter.positiveInfinitySymbol = "∞"
-        formatter.negativeInfinitySymbol = "-∞"
+        formatter.positiveInfinitySymbol = "infinity"
+        formatter.negativeInfinitySymbol = "-infinity"
         formatter.notANumberSymbol = "NaN"
         return formatter
     }()

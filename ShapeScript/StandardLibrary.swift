@@ -545,7 +545,7 @@ extension Symbols {
         },
         "text": .block(.init(.pathShape, [
             "font": .font,
-            "wrapwidth": .finite(.number),
+            "wrapwidth": .constrained(.number, .nonNegative(subject: "Wrap width")),
             "linespacing": .finite(.number),
             "letterspacing": .finite(.number),
         ], .text, .list(.path))) { context in
@@ -556,7 +556,7 @@ extension Symbols {
             }
             return .mesh(Geometry(type: .text(TextPath(
                 text: text,
-                wrapWidth: width,
+                wrapWidth: width == .infinity ? nil : width,
                 detail: context.state.detail / 8,
                 isCancelled: context.isCancelled
             )), in: context, children: []))
@@ -664,6 +664,7 @@ extension Symbols {
             .number(Double(context.random.seed))
         }),
         // Math
+        "infinity": .constant(.number(.infinity)),
         "abs": .function(.numberOrAngle, .numberOrAngle) { value, _ in
             value.mapNumber(\.magnitude)
         },
@@ -834,12 +835,16 @@ extension Symbols {
     ]
 
     static let miterLimit: Symbols = [
-        "miterLimit": .property(.optional(.finite(.number)), { parameter, context in
-            context.state.miterLimit = parameter.type == .void ?
-                nil : MiterLimit.ratio(parameter.doubleValue)
-        }, { context in
-            context.state.miterLimit.map { .number($0.ratio) } ?? .void
-        }),
+        "miterLimit": .property(
+            .optional(.constrained(.number, .nonNegative(subject: "Miter limit"))),
+            { parameter, context in
+                context.state.miterLimit = parameter.type == .void ?
+                    nil : MiterLimit.ratio(parameter.doubleValue)
+            },
+            { context in
+                context.state.miterLimit.map { .number($0.ratio) } ?? .void
+            }
+        ),
     ]
 
     static let root: Symbols = _merge(global, font, detail, smoothing, miterLimit, material, childTransform, [

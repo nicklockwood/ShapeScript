@@ -91,6 +91,8 @@ text {
 
 ![Wrapped text](../images/text-wrap.png)
 
+Set `wrapwidth infinity` to disable automatic wrapping again.
+
 **Note:** `wrapwidth` is specified in world units, not characters.
 
 ## Size and Line Height
