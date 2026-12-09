@@ -680,8 +680,8 @@ extension ValueType {
         switch self {
         case .object:
             return .object(values)
-        case let .finite(type):
-            return try type.instance(with: values)?.finiteValue
+        case let .constrained(type, constraint):
+            return try type.instance(with: values).map(constraint.validate)
         default:
             guard let constructor = memberwiseConstructors.first(where: { $0.isSelected(values) }) else {
                 return nil
@@ -693,8 +693,10 @@ extension ValueType {
 
     var memberTypes: [String: ValueType] {
         switch self {
-        case let .finite(type):
+        case let .constrained(type, .finite):
             type.memberTypes.mapValues { .finite($0) }
+        case let .constrained(type, _):
+            type.memberTypes
         case let .object(members):
             members
         case .color:
@@ -712,7 +714,7 @@ extension ValueType {
 
     fileprivate var memberProperties: MemberProperties {
         switch self {
-        case let .finite(type): type.memberProperties
+        case let .constrained(type, _): type.memberProperties
         case .vector: .vector
         case .size: .size
         case .rotation: .rotation
@@ -745,7 +747,7 @@ extension ValueType {
         case .material: [.material]
         case .color: [.colorHSB, .colorRGB]
         case .rotation: [.rotationAxisAngle, .rotationEuler]
-        case .finite, .texture, .boolean, .font, .number, .radians, .halfturns,
+        case .constrained, .texture, .boolean, .font, .number, .radians, .halfturns,
              .string, .text, .bounds, .range, .partialRange,
              .object, .union, .tuple, .list, .any:
             []
@@ -758,7 +760,7 @@ extension ValueType {
 
     private func _memberType(_ name: String) -> ValueType? {
         switch self {
-        case let .finite(type):
+        case let .constrained(type, _):
             return type.memberType(name)
         case let .list(type):
             if name.isOrdinal || name == "last" { return type }

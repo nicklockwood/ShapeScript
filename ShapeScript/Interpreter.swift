@@ -1929,10 +1929,8 @@ extension Expression {
             return .range(RangeValue(from: start.doubleValue, to: end.doubleValue))
         case let .infix(lhs, .step, rhs):
             let source = try lhs.evaluate(in: context).unwrapped(recursive: true)
-            let step = try rhs.evaluate(as: .finite(.number), for: "step", index: 1, in: context).doubleValue
-            guard step != 0 else {
-                throw RuntimeError(.custom("Step value must be nonzero"), at: rhs.range)
-            }
+            let stepType = ValueType.constrained(.finite(.number), .nonZero(subject: "Step value"))
+            let step = try rhs.evaluate(as: stepType, for: "step", index: 1, in: context).doubleValue
             if case let .range(range) = source {
                 return .range(RangeValue(from: range.start, to: range.end, step: step)!)
             }
@@ -2337,9 +2335,9 @@ extension Expression {
         index: Int = -1,
         in context: EvaluationContext
     ) throws -> Value {
-        if case let .finite(type) = type {
+        if case let .constrained(type, constraint) = type {
             let value = try evaluate(as: type, for: name, index: index, in: context)
-            return try RuntimeError.wrap(value.finiteValue, at: range)
+            return try RuntimeError.wrap(constraint.validate(value), at: range)
         }
         let oldChildTypes = context.state.childTypes
         defer { context.state.childTypes = oldChildTypes }

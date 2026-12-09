@@ -37,7 +37,29 @@ enum ValueType: Hashable, Sendable {
     indirect case tuple([ValueType])
     indirect case list(ValueType)
     indirect case object([String: ValueType])
-    indirect case finite(ValueType)
+    indirect case constrained(ValueType, ValueConstraint)
+}
+
+enum ValueConstraint: Hashable, Sendable, Comparable {
+    case finite
+    case nonZero(subject: String = "Value")
+    case nonNegative(subject: String = "Value")
+
+    func validate(_ value: Value) throws -> Value {
+        switch self {
+        case .finite:
+            return try value.finiteValue
+        case let .nonZero(subject):
+            guard let number = value.value as? Double, number < 0 || number > 0 else {
+                throw RuntimeErrorType.custom("\(subject) must be nonzero")
+            }
+        case let .nonNegative(subject):
+            guard let number = value.value as? Double, number >= 0 else {
+                throw RuntimeErrorType.custom("\(subject) must be non-negative")
+            }
+        }
+        return value
+    }
 }
 
 extension ValueType: Comparable {
@@ -68,7 +90,7 @@ extension ValueType: Comparable {
         case .object: 22
         case .material: 23
         case .partialRange: 24
-        case .finite: 25
+        case .constrained: 25
         }
     }
 
@@ -84,14 +106,16 @@ extension ValueType: Comparable {
                 return lhs < rhs
             }
             return lhs.count < rhs.count
-        case let (.list(lhs), .list(rhs)), let (.finite(lhs), .finite(rhs)):
+        case let (.list(lhs), .list(rhs)):
             return lhs < rhs
+        case let (.constrained(lhs, leftConstraint), .constrained(rhs, rightConstraint)):
+            return lhs == rhs ? leftConstraint < rightConstraint : lhs < rhs
         case let (lhs, rhs):
             switch lhs {
             case .any, .color, .texture, .material, .boolean, .font, .number,
                  .radians, .halfturns, .vector, .size, .rotation, .string, .text,
                  .path, .mesh, .polygon, .point, .range, .partialRange, .bounds,
-                 .union, .tuple, .list, .object, .finite:
+                 .union, .tuple, .list, .object, .constrained:
                 return lhs.sortIndex < rhs.sortIndex
             }
         }
@@ -113,13 +137,17 @@ extension ValueType {
         .union([type, .void])
     }
 
+    static func finite(_ type: ValueType) -> ValueType {
+        .constrained(type, .finite)
+    }
+
     var isOptional: Bool {
-        if case let .finite(type) = self { return type.isOptional }
+        if case let .constrained(type, _) = self { return type.isOptional }
         return subtypes.contains(.void)
     }
 
     var nonOptional: ValueType {
-        if case let .finite(type) = self { return .finite(type.nonOptional) }
+        if case let .constrained(type, constraint) = self { return .constrained(type.nonOptional, constraint) }
         guard case let .union(types) = self, types.contains(.void) else {
             return self
         }
@@ -128,7 +156,7 @@ extension ValueType {
 
     var unconstrained: ValueType {
         switch self {
-        case let .finite(type): type.unconstrained
+        case let .constrained(type, _): type.unconstrained
         case let .list(type): .list(type.unconstrained)
         case let .tuple(types): .tuple(types.map(\.unconstrained))
         case let .union(types): .union(Set(types.map(\.unconstrained))).simplified()
@@ -155,8 +183,8 @@ extension ValueType {
             .list(type.preservingAngleUnits)
         case let .union(types):
             Self.union(Set(types.map(\.preservingAngleUnits))).simplified()
-        case let .finite(type):
-            .finite(type.preservingAngleUnits)
+        case let .constrained(type, constraint):
+            .constrained(type.preservingAngleUnits, constraint)
         default:
             self
         }
@@ -169,8 +197,8 @@ extension ValueType {
             return types.count > 1 ? .union(types) : types.first ?? .void
         case let .list(type):
             return .list(type.simplified())
-        case let .finite(type):
-            return .finite(type.simplified())
+        case let .constrained(type, constraint):
+            return .constrained(type.simplified(), constraint)
         case let .tuple(types):
             return .tuple(types.map { $0.simplified() })
         case let .object(fields):
@@ -220,7 +248,7 @@ extension ValueType {
             return types.contains(where: {
                 $0.contains(where: matches)
             })
-        case let .list(type), let .finite(type):
+        case let .list(type), let .constrained(type, _):
             return type.contains(where: matches)
         case .any, .color, .texture, .material, .boolean, .font, .number,
              .radians, .halfturns, .vector, .size, .rotation, .string,
@@ -241,13 +269,13 @@ extension ValueType {
             true
         case let (.union(lhs), rhs):
             lhs.allSatisfy { $0.isSubtype(of: rhs) }
-        case let (.finite(.union(types)), rhs):
-            types.allSatisfy { Self.finite($0).isSubtype(of: rhs) }
+        case let (.constrained(.union(types), constraint), rhs):
+            types.allSatisfy { Self.constrained($0, constraint).isSubtype(of: rhs) }
         case let (_, .union(types)):
             types.contains(where: isSubtype(of:))
-        case let (.finite(lhs), .finite(rhs)):
-            lhs.isSubtype(of: rhs) || lhs.isSubtype(of: type)
-        case let (.finite(lhs), rhs):
+        case let (.constrained(lhs, constraint), .constrained(rhs, required)):
+            (constraint == required && lhs.isSubtype(of: rhs)) || lhs.isSubtype(of: type)
+        case let (.constrained(lhs, _), rhs):
             lhs.isSubtype(of: rhs)
         case let (.list(lhs), .list(rhs)):
             lhs.isSubtype(of: rhs)
@@ -316,7 +344,7 @@ extension ValueType {
             "list\(pluralized ? "s" : "") of \(type.description(pluralized: true))"
         case let .union(types):
             types.description(pluralized: pluralized)
-        case let .finite(type):
+        case let .constrained(type, _):
             type.description(pluralized: pluralized)
         case .object: "object\(pluralized ? "s" : "")"
         }
@@ -489,8 +517,8 @@ extension Value {
     /// Convert value to specified type. Returns nil if conversion is not possible.
     /// The context is used to resolve assets. Constructors may also reject invalid inputs.
     func `as`(_ type: ValueType, in context: EvaluationContext?) throws -> Value? {
-        if case let .finite(type) = type {
-            return try self.as(type, in: context)?.finiteValue
+        if case let .constrained(type, constraint) = type {
+            return try self.as(type, in: context).map(constraint.validate)
         }
         guard let value = try converted(to: type, in: context)?.validatingIntrinsicFiniteness() else {
             return nil

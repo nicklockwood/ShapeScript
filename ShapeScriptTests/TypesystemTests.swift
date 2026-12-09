@@ -143,6 +143,19 @@ final class TypesystemTests: XCTestCase {
         XCTAssertFalse(ValueType.tuple([.number, .number]).isSubtype(of: type))
     }
 
+    func testConstraintsCanBeComposedAfterCoercion() throws {
+        let type = ValueType.constrained(.finite(.number), .nonNegative())
+        XCTAssertEqual(try evaluate("\"2\"", as: type), .number(2))
+        XCTAssertThrowsError(try evaluate("-2", as: type)) { error in
+            XCTAssertEqual((error as? RuntimeError)?.message, "Value must be non-negative")
+        }
+        XCTAssertThrowsError(try evaluate("1 / 0", as: type)) { error in
+            XCTAssertEqual((error as? RuntimeError)?.type, .nonFiniteValue)
+        }
+        let unrestrictedMagnitude = ValueType.constrained(.number, .nonNegative())
+        XCTAssertEqual(try evaluate("1 / 0", as: unrestrictedMagnitude), .number(.infinity))
+    }
+
     func testMatchingUnionAlternativeValidatesBeforeCoercion() throws {
         let type = ValueType.union([.finite(.number), .string])
         XCTAssertEqual(try evaluate("1", as: type), .number(1))
@@ -167,6 +180,14 @@ final class TypesystemTests: XCTestCase {
             XCTAssertThrowsError(try value.as(type, in: nil)) { error in
                 XCTAssertEqual(error as? RuntimeErrorType, .nonFiniteValue)
             }
+        }
+    }
+
+    func testConstrainedListCoercesAndValidatesColorComponents() throws {
+        let type = ValueType.list(.constrained(.number, .nonZero()))
+        XCTAssertEqual(try evaluate("white", as: type), .list([1, 1, 1, 1]))
+        XCTAssertThrowsError(try evaluate("red", as: type)) { error in
+            XCTAssertEqual((error as? RuntimeError)?.message, "Value must be nonzero")
         }
     }
 

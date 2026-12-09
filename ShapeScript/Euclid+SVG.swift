@@ -776,7 +776,7 @@ private final class SVGElement {
         case "circle", "ellipse":
             let rx = try length(name == "circle" ? "r" : "rx")
             let ry = try name == "circle" ? rx : length("ry")
-            guard rx >= 0, ry >= 0 else { throw SVGImportError(message: "SVG radius must be non-negative", line: line) }
+            try validateNonNegativeLengths([rx, ry], subject: "SVG radius")
             if rx == 0 || ry == 0 { return .empty }
             return try .ellipse(width: rx * 2, height: ry * 2, segments: max(3, segments?(max(rx, ry)) ?? detail))
                 .translated(by: [
@@ -785,17 +785,27 @@ private final class SVGElement {
                 ])
         case "rect":
             let w = try length("width"), h = try length("height")
-            guard w >= 0,
-                  h >= 0 else { throw SVGImportError(message: "SVG dimensions must be non-negative", line: line) }
+            try validateNonNegativeLengths([w, h], subject: "SVG dimensions")
             if w == 0 || h == 0 { return .empty }
             let x = try length("x"), y = try length("y")
             let rx = try min(w / 2, length("rx", default: length("ry")))
             let ry = try min(h / 2, length("ry", default: length("rx")))
-            guard rx >= 0, ry >= 0 else { throw SVGImportError(message: "SVG radius must be non-negative", line: line) }
+            try validateNonNegativeLengths([rx, ry], subject: "SVG radius")
             if rx == 0 || ry == 0 { return .rectangle(width: w, height: h).translated(by: [x + w / 2, y + h / 2]) }
             let d = "M\(x + rx) \(y)H\(x + w - rx)A\(rx) \(ry) 0 0 1 \(x + w) \(y + ry)V\(y + h - ry)A\(rx) \(ry) 0 0 1 \(x + w - rx) \(y + h)H\(x + rx)A\(rx) \(ry) 0 0 1 \(x) \(y + h - ry)V\(y + ry)A\(rx) \(ry) 0 0 1 \(x + rx) \(y)Z"
             return try Path(SVGPath(string: d, with: .init(invertYAxis: false)), detail: max(1, detail / 4))
         default: return .empty
+        }
+    }
+
+    private func validateNonNegativeLengths(_ lengths: [Double], subject: String) throws {
+        let constraint = ValueConstraint.nonNegative(subject: subject)
+        do {
+            for length in lengths {
+                _ = try constraint.validate(.number(length))
+            }
+        } catch let RuntimeErrorType.custom(message, _) {
+            throw SVGImportError(message: message, line: line)
         }
     }
 
@@ -822,10 +832,7 @@ private final class SVGElement {
         }
         let width = try dimension("width", fallback: viewBox?[2] ?? 0)
         let height = try dimension("height", fallback: viewBox?[3] ?? 0)
-        guard width >= 0, height >= 0 else { throw SVGImportError(
-            message: "SVG dimensions must be non-negative",
-            line: line
-        ) }
+        try validateNonNegativeLengths([width, height], subject: "SVG dimensions")
         guard let v = viewBox else {
             // OpenSCAD leaves user coordinates unscaled when viewBox is absent.
             let scale = csg ? 1 : 25.4 / dpi

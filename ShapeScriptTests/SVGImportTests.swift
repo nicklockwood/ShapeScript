@@ -901,6 +901,8 @@ final class SVGImportTests: XCTestCase {
             ("<svg>\n&bad;</svg>", "Unknown XML entity in SVG", "Use &amp; for a literal '&'."),
             ("<svg>\n&amp </svg>", "Invalid XML entity in SVG", "Use &amp; for a literal '&'."),
             ("<svg>\n<rect width=\"-1\" height=\"2\"/>\n</svg>", "SVG dimensions must be non-negative", nil),
+            ("<svg>\n<circle r=\"-1\"/>\n</svg>", "SVG radius must be non-negative", nil),
+            ("<svg>\n<rect width=\"2\" height=\"2\" rx=\"-1\"/>\n</svg>", "SVG radius must be non-negative", nil),
         ]
         for (source, message, hint) in cases {
             XCTAssertThrowsError(try load(source)) { error in
