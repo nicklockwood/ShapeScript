@@ -39,6 +39,29 @@ extension Double {
     static let geometryBuilt = 0.9
 }
 
+private extension ProgramError {
+    func missingLiteralFilePath(in source: String) -> String? {
+        // A computed filename can be missing without appearing as a literal.
+        guard case let .runtimeError(error) = self,
+              case let .fileNotFound(path, _) = error.type,
+              let tokens = try? tokenize(String(source[error.range])),
+              tokens.count == 2, // The filename and EOF.
+              case let .string(filename) = tokens[0].type,
+              filename.referencesMissingFile(path)
+        else {
+            return nil
+        }
+        return path
+    }
+}
+
+private extension String {
+    func referencesMissingFile(_ path: String) -> Bool {
+        let filename = trimmingCharacters(in: .whitespacesAndNewlines)
+        return filename == path || filename.hasPrefix(path + "#")
+    }
+}
+
 @MainActor
 extension DocumentProtocol {
     var settings: Settings { .shared }
@@ -91,6 +114,7 @@ extension DocumentProtocol {
             let progress = LoadingProgress { [weak self] _ in
                 self?.updateViews()
             }
+            progress.displayedMissingFilePath = loadingProgress?.displayedMissingFilePath
             loadingProgress = progress
             progress.dispatch { progress in
                 progress.setStatus(.partial(scene, .geometryBuilt))
@@ -164,7 +188,9 @@ extension DocumentProtocol {
         let input = sourceString
         let renderer = viewController?.renderer
         let previousScene = scene ?? .empty
-        loadingProgress = LoadingProgress { [weak self] status in
+        let displayedError = error
+        let missingFilePath = loadingProgress?.displayedMissingFilePath
+        let progress = LoadingProgress { [weak self] status in
             guard let self else {
                 return
             }
@@ -192,6 +218,7 @@ extension DocumentProtocol {
                     viewController.showConsole = false
                 }
                 error = nil
+                loadingProgress?.displayedMissingFilePath = nil
                 self.scene = scene.with(zUp: zUp)
                 viewController?.checkDocumentWarnings()
                 viewController?.renderProgress = 1
@@ -215,16 +242,19 @@ extension DocumentProtocol {
                 }
                 viewController?.renderProgress = nil
                 self.error = error
+                loadingProgress?.displayedMissingFilePath = error.missingLiteralFilePath(in: input)
                 updateViews()
             case .cancelled:
                 viewController?.renderProgress = nil
                 viewController?.isLoading = false
             }
         }
+        progress.displayedMissingFilePath = missingFilePath
+        loadingProgress = progress
 
         let refreshCache = refreshCacheOnReload
         refreshCacheOnReload = false
-        loadingProgress?.dispatch { [cache] progress in
+        progress.dispatch { [self, cache] progress in
             try cache.withRefresh(refreshCache) {
                 func logCancelled() -> Bool {
                     if progress.isCancelledOrFailed {
@@ -249,6 +279,24 @@ extension DocumentProtocol {
                     return
                 }
                 progress.setStatus(.partial(previousScene, .parsed))
+
+                if let missingFilePath, program != nil, let tokens = try? tokenize(input),
+                   !tokens.contains(where: { token in
+                       guard case let .string(filename) = token.type else { return false }
+                       return filename.referencesMissingFile(missingFilePath)
+                   })
+                {
+                    DispatchQueue.main.async { [weak self] in
+                        guard let self, loadingProgress === progress, progress.inProgress,
+                              sourceString == input, self.error == displayedError
+                        else {
+                            return
+                        }
+                        self.error = nil
+                        progress.displayedMissingFilePath = nil
+                        viewController?.setError(nil, message: nil)
+                    }
+                }
 
                 let minUpdatePeriod: TimeInterval = 0.1
                 let evaluationProgress = EvaluationProgress()

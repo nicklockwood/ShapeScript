@@ -28,7 +28,15 @@ private final class MockViewController: DocumentViewControllerProtocol, @uncheck
     let grantAccessButton = OSButton()
     var isQuickLook = false
     var cameraNode: SCNNode { sceneKitRenderer.cameraNode }
-    var errorMessage: NSAttributedString?
+    var onErrorMessage: (() -> Void)?
+    var errorMessage: NSAttributedString? {
+        didSet {
+            if errorMessage != nil {
+                onErrorMessage?()
+            }
+        }
+    }
+
     var isLoading = false
     var onRenderComplete: (() -> Void)?
     var renderProgress: Double? {
@@ -466,6 +474,58 @@ final class ViewTests: XCTestCase {
         XCTAssertNil(document.error)
         XCTAssertNil(viewController.errorMessage)
         XCTAssertNotNil(document.scene)
+    }
+
+    func testMissingImportErrorDuringSlowReload() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let missingURL = directory.appendingPathComponent("missing.stl")
+        let slowURL = directory.appendingPathComponent("slow.stl")
+        try Data().write(to: slowURL)
+        let missingImport = "import \"\(missingURL.path)\""
+        let slowImport = "import \"\(slowURL.path)\""
+        let cube = try XCTUnwrap(try evaluate(parse("cube"), delegate: nil).children.first)
+
+        for keepsMissingImport in [false, true] {
+            let importStarted = expectation(description: "Slow import starts")
+            importStarted.assertForOverFulfill = false // Export validation may import again.
+            let releaseImport = DispatchSemaphore(value: 0)
+            let viewController = MockViewController()
+            let document = ViewMockDocument(viewController: viewController) { _ in
+                importStarted.fulfill()
+                guard releaseImport.wait(timeout: .now() + 10) == .success else {
+                    throw CancellationError()
+                }
+                releaseImport.signal()
+                return cube
+            }
+            viewController.document = document
+            defer {
+                document.loadingProgress?.cancel()
+                releaseImport.signal()
+            }
+
+            let failed = expectation(description: "Missing-file error is displayed")
+            viewController.onErrorMessage = { [weak viewController] in
+                viewController?.onErrorMessage = nil
+                failed.fulfill()
+            }
+            document.sourceString = missingImport
+            document.didUpdateSource()
+            await fulfillment(of: [failed], timeout: 5)
+            let originalError = try XCTUnwrap(document.error)
+            let originalMessage = try XCTUnwrap(viewController.errorMessage)
+            XCTAssertTrue(originalError.message.contains("not found"))
+
+            document.sourceString = slowImport + "\n" + (keepsMissingImport ? missingImport : "// " + missingImport)
+            document.didUpdateSource()
+            await fulfillment(of: [importStarted], timeout: 5)
+
+            XCTAssertTrue(document.loadingProgress?.inProgress == true)
+            XCTAssertEqual(document.error, keepsMissingImport ? originalError : nil)
+            XCTAssertEqual(viewController.errorMessage, keepsMissingImport ? originalMessage : nil)
+        }
     }
 
     func testSourceUpdateClearsSyntaxErrorsAfterParsing() throws {

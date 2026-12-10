@@ -41,6 +41,7 @@ final class MockDocument<ViewController: DocumentViewControllerProtocol>: Docume
     var documentFileURL: URL?
     var fileMonitor: FileMonitor?
     let viewController: ViewController?
+    private let geometryImporter: (@Sendable (URL) throws -> Geometry?)?
 
     var scene: Scene?
     var loadingProgress: LoadingProgress?
@@ -57,15 +58,21 @@ final class MockDocument<ViewController: DocumentViewControllerProtocol>: Docume
     init(
         fileURL: URL? = nil,
         fileMonitor: FileMonitor? = nil,
-        viewController: ViewController? = nil
+        viewController: ViewController? = nil,
+        geometryImporter: (@Sendable (URL) throws -> Geometry?)? = nil
     ) {
         self.documentFileURL = fileURL
         self.fileMonitor = fileMonitor
         self.viewController = viewController
+        self.geometryImporter = geometryImporter
     }
 
     func resolveURL(for path: String) -> URL {
         URL(fileURLWithPath: path)
+    }
+
+    func importGeometry(for url: URL) throws -> Geometry? {
+        try geometryImporter?(url)
     }
 }
 

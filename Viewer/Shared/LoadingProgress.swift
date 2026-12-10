@@ -36,6 +36,7 @@ final class LoadingProgress: Sendable {
 
     @MainActor private static var _processID = 0
     @MainActor private let observer: @MainActor @Sendable (Status) -> Void
+    @MainActor var displayedMissingFilePath: String?
     @MainActor private var thread: Thread? {
         didSet { assert(Thread.isMainThread) }
     }
