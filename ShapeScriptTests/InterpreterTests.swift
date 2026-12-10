@@ -2493,6 +2493,40 @@ final class InterpreterTests: XCTestCase {
         XCTAssertEqual(delegate.imports, ["File1.shape"])
     }
 
+    func testImportedFunctionErrorUsesItsDefinitionSource() throws {
+        try withTemporaryImportFile("""
+        define scaledCube(radius) {
+            cube {
+                size (10 / radius)
+            }
+        }
+        """) { directory in
+            try "define ribbonCutoutHeight 49".write(
+                to: directory.appendingPathComponent("Variables.shape"),
+                atomically: true,
+                encoding: .utf8
+            )
+            let source = """
+            import "Variables.shape"
+            import "Imported.shape"
+
+            scaledCube(ribbonCutoutHeight - 49)
+            """
+            let documentURL = directory.appendingPathComponent("Main.shape")
+            let importedURL = directory.appendingPathComponent("Imported.shape")
+            let program = try parse(source, at: documentURL)
+            XCTAssertThrowsError(try evaluate(program, delegate: TestDelegate(directory: directory))) { error in
+                let error = ProgramError(error)
+                XCTAssertEqual(error.shapeFileURL(relativeTo: documentURL), importedURL)
+                XCTAssertEqual(
+                    error.messageAndLocation(with: source),
+                    "Error in imported file 'Imported.shape': Values must be finite on line 3."
+                )
+                XCTAssertEqual(error.errorLineAndRange(with: source)?.line, "size (10 / radius)")
+            }
+        }
+    }
+
     func testImportWithTildePath() throws {
         #if os(macOS)
         let program = try parse("import \"~/Desktop/Example Model.stl\"")

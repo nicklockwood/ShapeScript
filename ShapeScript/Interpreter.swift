@@ -469,11 +469,15 @@ final class UserFunction: @unchecked Sendable {
     let names: [Identifier]
     let block: Block
     let declarationContext: EvaluationContext
+    private let source: String
+    private let baseURL: URL?
 
     init(names: [Identifier], block: Block, declarationContext: EvaluationContext) {
         self.names = names
         self.block = block
         self.declarationContext = declarationContext
+        self.source = declarationContext.source
+        self.baseURL = declarationContext.state.baseURL
     }
 
     func evaluate(with argument: Value, in context: EvaluationContext) throws -> Value {
@@ -487,8 +491,8 @@ final class UserFunction: @unchecked Sendable {
             )
             context.state.children = []
             context.state.childTypes = .any
-            context.source = declarationContext.source
-            context.state.baseURL = declarationContext.state.baseURL
+            context.source = source
+            context.state.baseURL = baseURL
             context.userSymbols = declarationContext.userSymbols
             defer {
                 context.state.children = oldState.children
@@ -507,13 +511,13 @@ final class UserFunction: @unchecked Sendable {
         } catch let request as CallRequest {
             throw request
         } catch {
-            if declarationContext.state.baseURL == context.state.baseURL {
+            if baseURL == context.state.baseURL {
                 throw error
             }
             throw RuntimeErrorType.importError(
                 ProgramError(error),
-                for: declarationContext.state.baseURL,
-                in: declarationContext.source
+                for: baseURL,
+                in: source
             )
         }
     }
