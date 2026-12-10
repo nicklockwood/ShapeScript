@@ -5696,6 +5696,43 @@ final class InterpreterTests: XCTestCase {
         XCTAssertEqual(delegate.log, [-3.0, 2.0])
     }
 
+    func testPathPointsCanBeUsedAsCoordinates() throws {
+        let program = try parse("""
+        define track path {
+            point 1 2 3
+            point 4 6 8
+        }
+        define start track.points.first
+        define end track.points.last
+        define displacement(a b) { b - a }
+        define delta { end - start }
+        print displacement(start end)
+        print delta.last
+        print start + (1 0)
+        print (1 0 0) + start
+        print start.isCurved
+        cube { position start }
+        translate end
+        cube
+        """)
+        let delegate = TestDelegate()
+        let scene = try evaluate(program, delegate: delegate)
+        XCTAssertEqual(delegate.log, [3.0, 4.0, 5.0, 5.0, 2.0, 2.0, 3.0, 2.0, 2.0, 3.0, false])
+        XCTAssertEqual(scene.children.map(\.transform.translation), [Vector(1, 2, 3), Vector(4, 6, 8)])
+    }
+
+    func testPathPointAdditionRequiresCoordinateOperands() throws {
+        let source = """
+        define p point(1 2 3)
+        """
+        for expression in ["p - 1", "1 + p", "p + (1 2 3 4)"] {
+            let program = try parse("\(source)\nprint \(expression)")
+            XCTAssertThrowsError(try evaluate(program, delegate: nil)) { error in
+                XCTAssertEqual((error as? RuntimeError)?.message, "Type mismatch")
+            }
+        }
+    }
+
     func testNumericTupleAddNoShorten() {
         let program = "print (-1 3 2) + (2 1)"
         let delegate = TestDelegate()

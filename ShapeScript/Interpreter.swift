@@ -2076,11 +2076,32 @@ extension Expression {
                     return .number(0)
                 }
             }
-            func tupleApply(_ fn: (Double, Double) -> Double, widen: Bool) throws -> Value {
-                let left = try numberOrVectorValue(for: lhs)
-                let right = try numberOrVectorValue(for: rhs, at: 1)
-                let lhs: Value = if case let .list(values) = left { .tuple(values) } else { left }
-                let rhs: Value = if case let .list(values) = right { .tuple(values) } else { right }
+            func tupleApply(
+                _ fn: (Double, Double) -> Double,
+                as type: ValueType = .numberOrVector,
+                widen: Bool
+            ) throws -> Value {
+                func tupleOperand(_ value: Value, pairedWith other: Value, otherIndex: Int) throws -> Value {
+                    if case let .list(values) = value {
+                        return .tuple(values)
+                    }
+                    guard case let .point(point) = value.unpretransformed() else {
+                        return value
+                    }
+                    guard other.type == .point || (2 ... 3).contains(other.values.count) else {
+                        throw RuntimeError(.typeMismatch(
+                            for: op.rawValue,
+                            index: otherIndex,
+                            expected: ValueType.vector.union(.point),
+                            got: other.typeForError
+                        ), at: otherIndex == 0 ? lhs.range : rhs.range)
+                    }
+                    return .tuple(point.position.components.map(Value.number))
+                }
+                let left = try evaluate(lhs, as: type)
+                let right = try evaluate(rhs, as: type, at: 1)
+                let lhs = try tupleOperand(left, pairedWith: right, otherIndex: 1)
+                let rhs = try tupleOperand(right, pairedWith: left, otherIndex: 0)
                 switch (apply(lhs, rhs, fn), lhs) {
                 case let (.tuple(values), .tuple(lhs)) where widen:
                     return .tuple(values + lhs[values.count...])
@@ -2112,9 +2133,9 @@ extension Expression {
 
             switch op {
             case .minus:
-                return try tupleApply(-, widen: true)
+                return try tupleApply(-, as: .additiveOperand, widen: true)
             case .plus:
-                return try tupleApply(+, widen: true)
+                return try tupleApply(+, as: .additiveOperand, widen: true)
             case .times:
                 if try lhs.staticType(in: context).isSubtype(of: .rotation) {
                     let lhs = try evaluate(lhs, as: .rotation)

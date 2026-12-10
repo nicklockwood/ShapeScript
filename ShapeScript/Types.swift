@@ -105,6 +105,7 @@ extension ValueType {
     static let numberOrTexture: ValueType = .union([.number, .texture])
     static let numberOrAngle: ValueType = .union([.number, .radians, .halfturns])
     static let numberOrVector: ValueType = numberOrAngle.union(.list(numberOrAngle))
+    static let additiveOperand: ValueType = numberOrVector.union(.point)
 
     static func optional(_ type: ValueType) -> ValueType {
         .union([type, .void])
@@ -677,6 +678,8 @@ extension Value {
             return .tuple(value.components.map { .number($0) })
         case let (.size(value), .vector):
             return .vector(value)
+        case let (.point(point), .vector):
+            return .vector(point.position)
         case let (.rotation(value), .list(type)) where
             type != .numberOrAngle && ValueType.halfturns.isSubtype(of: type):
             return .tuple(value.rollYawPitchInHalfTurns.map { .halfturns($0) })
@@ -770,7 +773,11 @@ extension Expression {
         using op: InfixOperator
     ) throws -> ValueType {
         func variants(of type: ValueType) -> Set<ValueType> {
-            let expandedTypes: Set<ValueType> = op == .step ? [.path, .mesh, .polygon] : [.color, .texture, .rotation]
+            let expandedTypes: Set<ValueType> = switch op {
+            case .step: [.path, .mesh, .polygon]
+            case .plus: [.color, .texture, .rotation, .point]
+            default: [.color, .texture, .rotation]
+            }
             guard !type.nonOptional.subtypes.isDisjoint(with: expandedTypes) else {
                 return [type]
             }
@@ -793,6 +800,9 @@ extension Expression {
                     return .texture
                 }
                 if [.times, .divide].contains(op), lhs.isSubtype(of: .color) {
+                    return .list(.number)
+                }
+                if op == .plus, lhs.isSubtype(of: .point) || rhs.isSubtype(of: .point) {
                     return .list(.number)
                 }
                 if lhs.isSubtype(of: .list(.any)) || rhs.isSubtype(of: .list(.any)) {
@@ -906,11 +916,12 @@ extension Expression {
             rhs.inferTypes(for: &params, in: context, with: .number)
         case let .prefix(.minus, rhs), let .prefix(.plus, rhs):
             rhs.inferTypes(for: &params, in: context, with: .numberOrVector)
-        case let .infix(lhs, .minus, rhs),
-             let .infix(lhs, .plus, rhs),
-             let .infix(lhs, .times, rhs),
-             let .infix(lhs, .divide, rhs),
-             let .infix(lhs, .modulo, rhs):
+        case let .infix(lhs, .minus, rhs), let .infix(lhs, .plus, rhs):
+            let lhsIsScalar = (try? lhs.staticType(in: context).isSubtype(of: .numberOrAngle)) == true
+            let rhsIsScalar = (try? rhs.staticType(in: context).isSubtype(of: .numberOrAngle)) == true
+            lhs.inferTypes(for: &params, in: context, with: rhsIsScalar ? .numberOrVector : .additiveOperand)
+            rhs.inferTypes(for: &params, in: context, with: lhsIsScalar ? .numberOrVector : .additiveOperand)
+        case let .infix(lhs, .times, rhs), let .infix(lhs, .divide, rhs), let .infix(lhs, .modulo, rhs):
             lhs.inferTypes(for: &params, in: context, with: .numberOrVector)
             rhs.inferTypes(for: &params, in: context, with: .numberOrVector)
         case let .infix(lhs, .in, rhs):

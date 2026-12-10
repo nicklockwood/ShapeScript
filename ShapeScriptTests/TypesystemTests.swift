@@ -543,8 +543,8 @@ final class TypesystemTests: XCTestCase {
 
     func testInferSimpleFunctionParameters() throws {
         let type = try functionType(in: "define foo(bar baz) { bar + baz }")
-        XCTAssertEqual(type.parameterType, .tuple([.numberOrVector, .numberOrVector]))
-        XCTAssertEqual(type.returnType, .number)
+        XCTAssertEqual(type.parameterType, .tuple([.additiveOperand, .additiveOperand]))
+        XCTAssertEqual(type.returnType, .union([.number, .list(.number)]))
     }
 
     func testInferFunctionParameterInBlock() throws {
@@ -855,7 +855,7 @@ final class TypesystemTests: XCTestCase {
             let error = try? XCTUnwrap(error as? RuntimeError)
             XCTAssertEqual(error?.message, "Type mismatch")
             XCTAssertEqual(error?.hint, """
-            The left operand for '+' should be a number or vector, not a mesh.
+            The left operand for '+' should be a number, point, or vector, not a mesh.
             """)
         }
 
