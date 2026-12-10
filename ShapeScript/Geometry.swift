@@ -2511,7 +2511,12 @@ private extension Geometry {
         }
         if !isCancelled() {
             reportMeshBuild(1)
-            var mesh = (trackedMesh ?? cachedMesh)?.makeWatertight(isCancelled: isCancelled)
+            var mesh = trackedMesh ?? cachedMesh
+            if case .mesh = type {
+                mesh = mesh?.stitchingPrecisionCracks(isCancelled: isCancelled)
+            } else {
+                mesh = mesh?.makeWatertight(isCancelled: isCancelled)
+            }
             guard !isCancelled() else { return false }
             progress.reportUnitProgress(meshRepairFraction)
             if shouldDetessellate {

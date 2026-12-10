@@ -314,7 +314,7 @@ final class LoggingTests: XCTestCase {
         let input = try Geometry(type: .mesh(.init([
             XCTUnwrap(Polygon([[0, 0], [1, 0], [1, 1]])),
         ])), in: context)
-        XCTAssertEqual(input.logDescription, "mesh { polygons 2 }")
+        XCTAssertEqual(input.logDescription, "mesh { polygons 1 }")
         XCTAssertEqual(input.nestedLogDescription, "mesh")
     }
 
@@ -327,7 +327,7 @@ final class LoggingTests: XCTestCase {
         XCTAssertEqual(input.logDescription, """
         mesh {
             name "Mesh"
-            polygons 2
+            polygons 1
         }
         """)
         XCTAssertEqual(input.nestedLogDescription, "mesh")
@@ -340,7 +340,7 @@ final class LoggingTests: XCTestCase {
             XCTUnwrap(Polygon([[0, 0], [1, 0], [1, 1]])),
         ])), in: context)
         XCTAssertEqual(input.logDescription, """
-        mesh { polygons 8 }
+        mesh { polygons 7 }
         """)
         XCTAssertEqual(input.nestedLogDescription, "mesh")
     }

@@ -154,6 +154,119 @@ extension Path {
     }
 }
 
+extension Mesh {
+    /// Weld matching boundary edges within Float rounding precision.
+    func stitchingPrecisionCracks(isCancelled: CancellationHandler) -> Mesh {
+        guard !isEmpty, !isCancelled(), bounds.isFinite,
+              let originalUses = meshEdgeUses(polygons, isCancelled: isCancelled)
+        else { return self }
+        let boundary = originalUses.compactMap { edge, use -> LineSegment? in
+            guard use.count == 1 else { return nil }
+            return use.forward == 1 ? edge : edge.inverted()
+        }.sorted()
+        guard boundary.count > 1 else { return self }
+
+        let scale = (bounds.min.components + bounds.max.components).map(abs).max() ?? 0
+        let tolerance = max(1e-8, 2 * Double(Float.ulpOfOne) * scale)
+        func cell(_ point: Vector) -> Vector {
+            let p = point / (2 * tolerance)
+            return Vector(p.x.rounded(.down), p.y.rounded(.down), p.z.rounded(.down))
+        }
+        let byStart = Dictionary(grouping: boundary) { cell($0.start) }
+        let offsets = (-1 ... 1).flatMap { x in
+            (-1 ... 1).flatMap { y in
+                (-1 ... 1).map { z in Vector(Double(x), Double(y), Double(z)) }
+            }
+        }
+        var matches = [LineSegment: LineSegment]()
+        for edge in boundary {
+            guard !isCancelled() else { return self }
+            // Short edges near the tolerance are too ambiguous to weld.
+            guard edge.length > 4 * tolerance else { continue }
+            let endCell = cell(edge.end)
+            var match: LineSegment?
+            search: for offset in offsets {
+                for other in byStart[endCell + offset] ?? [] where other != edge {
+                    guard edge.end.distance(from: other.start) <= tolerance,
+                          edge.start.distance(from: other.end) <= tolerance
+                    else { continue }
+                    if match != nil {
+                        match = nil
+                        break search
+                    }
+                    match = other
+                }
+            }
+            matches[edge] = match
+        }
+
+        var positions = [Vector: Vector]()
+        var stitchedEdges = Set<LineSegment>()
+        for edge in boundary {
+            guard !isCancelled() else { return self }
+            guard let other = matches[edge], edge < other, matches[other] == edge else { continue }
+            for (a, b) in [(edge.start, other.end), (edge.end, other.start)] {
+                let position = min(a, b)
+                for point in [a, b] {
+                    if let previous = positions.updateValue(position, forKey: point), previous != position {
+                        return self
+                    }
+                }
+            }
+            if let stitched = LineSegment(undirected: min(edge.start, other.end), min(edge.end, other.start)) {
+                stitchedEdges.insert(stitched)
+            }
+        }
+        guard !stitchedEdges.isEmpty else { return self }
+
+        var repaired = polygons
+        for (index, polygon) in polygons.enumerated() {
+            guard !isCancelled() else { return self }
+            guard polygon.vertices.contains(where: { vertex in
+                positions[vertex.position].map { $0 != vertex.position } ?? false
+            }) else { continue }
+            let vertices = polygon.vertices.map {
+                $0.withPosition(positions[$0.position] ?? $0.position)
+            }
+            guard polygon.isConvex, let moved = Polygon(vertices, material: polygon.material),
+                  moved.isConvex, moved.plane.normal.dot(polygon.plane.normal) > 0
+            else { return self }
+            repaired[index] = moved
+        }
+        guard let repairedUses = meshEdgeUses(repaired, isCancelled: isCancelled),
+              repairedUses.values.lazy.filter({ $0.count == 1 }).count == boundary.count - 2 * stitchedEdges.count,
+              stitchedEdges.allSatisfy({ repairedUses[$0]?.isJoined == true }),
+              repairedUses.allSatisfy({ edge, use in use.isManifold || use == originalUses[edge] })
+        else { return self }
+        return Mesh(repaired)
+    }
+}
+
+private struct MeshEdgeUse: Equatable {
+    var forward = 0
+    var backward = 0
+
+    var count: Int { forward + backward }
+    var isJoined: Bool { forward == 1 && backward == 1 }
+    var isManifold: Bool { forward <= 1 && backward <= 1 }
+}
+
+private func meshEdgeUses(_ polygons: [Polygon], isCancelled: CancellationHandler) -> [LineSegment: MeshEdgeUse]? {
+    var result = [LineSegment: MeshEdgeUse]()
+    for polygon in polygons {
+        guard !isCancelled() else { return nil }
+        for edge in polygon.orderedEdges {
+            let key = LineSegment(undirected: edge)
+            if key == edge {
+                result[key, default: MeshEdgeUse()].forward += 1
+            } else {
+                result[key, default: MeshEdgeUse()].backward += 1
+            }
+        }
+    }
+    return result
+}
+
 #if canImport(UIKit)
 import UIKit
 #elseif canImport(AppKit)

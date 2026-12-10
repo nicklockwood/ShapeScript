@@ -1777,7 +1777,7 @@ final class StandardLibraryTests: XCTestCase {
         let context = EvaluationContext(source: program.source, delegate: nil)
         XCTAssertNoThrow(try program.evaluate(in: context))
         let geometry = try XCTUnwrap(context.state.children.first?.value as? Geometry)
-        XCTAssertEqual(geometry.mesh()?.polygons.count, 2)
+        XCTAssertEqual(geometry.mesh()?.polygons.count, 1)
     }
 
     func testEmptyMesh() throws {

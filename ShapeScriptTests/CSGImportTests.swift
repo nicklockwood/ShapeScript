@@ -2147,28 +2147,34 @@ final class CSGImportTests: XCTestCase {
     }
 
     func testAutomaticExtrusionSegmentsInCurrentExports() throws {
-        for (arguments, profile, count) in [
-            ("twist=35, $fn=8.9, $fa=12, $fs=2", "square([10,2]);", 8),
-            ("twist=35, $fn=0, $fa=12, $fs=3", "square([10,2]);", 10),
-            ("twist=35, $fn=0, $fa=45, $fs=0.5", "square([10,2]);", 8),
-            ("twist=35, $fn=0, $fa=26, $fs=1", "square([2.999,3.001]);", 12),
-            ("twist=35, $fn=0, $fa=45, $fs=1.5", "difference(){square(10,true);square(1,true);}", 12),
-            ("twist=35, segments=0, $fn=8, $fa=12, $fs=2", "square([10,2]);", 4),
-            ("scale=1.1, $fn=8, $fa=12, $fs=2", "square([10,2]);", 4),
-            ("scale=[2,1], $fn=0, $fa=12, $fs=3", "square([10,2]);", 16),
-            ("twist=35, $fn=8, $fa=12, $fs=2", "difference(){square(10,true);square(4,true);}", 16),
-            ("scale=[2,0.75], twist=110, $fn=0, $fa=12, $fs=3", "difference(){square(10,true);square(4,true);}", 32),
+        for (arguments, profile, count, isWatertight) in [
+            ("twist=35, $fn=8.9, $fa=12, $fs=2", "square([10,2]);", 8, true),
+            ("twist=35, $fn=0, $fa=12, $fs=3", "square([10,2]);", 10, true),
+            ("twist=35, $fn=0, $fa=45, $fs=0.5", "square([10,2]);", 8, true),
+            ("twist=35, $fn=0, $fa=26, $fs=1", "square([2.999,3.001]);", 12, true),
+            ("twist=35, $fn=0, $fa=45, $fs=1.5", "difference(){square(10,true);square(1,true);}", 12, true),
+            ("twist=35, segments=0, $fn=8, $fa=12, $fs=2", "square([10,2]);", 4, true),
+            ("scale=1.1, $fn=8, $fa=12, $fs=2", "square([10,2]);", 4, true),
+            ("scale=[2,1], $fn=0, $fa=12, $fs=3", "square([10,2]);", 16, true),
+            ("twist=35, $fn=8, $fa=12, $fs=2", "difference(){square(10,true);square(4,true);}", 16, true),
+            (
+                "scale=[2,0.75], twist=110, $fn=0, $fa=12, $fs=3",
+                "difference(){square(10,true);square(4,true);}",
+                32,
+                false
+            ),
             (
                 "scale=[2,0.7], twist=-85, $fn=0, $fa=30, $fs=1.1",
                 "difference(){square(10,true);rotate(23)square([2.4,1.1],true);}",
-                22
+                22,
+                false
             ),
         ] {
             let result = try mesh("linear_extrude(height=10, slices=2, \(arguments)) \(profile)")
             let vertices = result.polygons.flatMap { $0.vertices.map(\.position) }
             XCTAssertEqual(Set(vertices.map(\.z)), [0, 5, 10], arguments)
             XCTAssertEqual(Set(vertices.filter { $0.z == 5 }).count, count, arguments)
-            XCTAssertTrue(result.isWatertight, arguments)
+            XCTAssertEqual(result.isWatertight, isWatertight, arguments)
         }
     }
 

@@ -15,6 +15,66 @@ import SceneKit
 #endif
 
 final class ImportExportTests: XCTestCase {
+    func testSTLImportPreservesAnOpenSolidBoundary() throws {
+        let source = Mesh(Mesh.cube().polygons.filter { $0.plane.normal != .unitY })
+        let mesh = try importSTL(source)
+        XCTAssertFalse(mesh.isWatertight)
+        XCTAssertEqual(mesh.polygons.count, 10)
+        XCTAssertEqual(mesh.bounds, source.bounds)
+        XCTAssertTrue(mesh.polygons.allSatisfy { $0.plane.normal != .unitY })
+    }
+
+    func testScriptMeshAndSTLImportRepairOpenBoundariesTheSameWay() throws {
+        let source = Mesh(Mesh.cube().polygons.filter { $0.plane.normal != .unitY })
+        let polygons = source.polygons.map { polygon in
+            let points = polygon.vertices.map { vertex in
+                let p = vertex.position
+                return "point \(p.x) \(p.y) \(p.z)"
+            }.joined(separator: "\n")
+            return "polygon {\n\(points)\n}"
+        }.joined(separator: "\n")
+        let scene = try evaluate(parse("mesh {\n\(polygons)\n}"), delegate: nil)
+        XCTAssertTrue(scene.build { false })
+        let mesh = scene.geometry.merged()
+        let imported = try importSTL(source)
+        XCTAssertFalse(mesh.isWatertight)
+        XCTAssertEqual(mesh.polygons.count, source.polygons.count)
+        XCTAssertEqual(mesh.bounds, imported.bounds)
+        XCTAssertEqual(mesh.surfaceArea, imported.surfaceArea, accuracy: epsilon)
+        XCTAssertEqual(mesh.signedVolume, imported.signedVolume, accuracy: epsilon)
+    }
+
+    func testSTLImportStitchesPrecisionCracksWithoutCappingOpenBoundaries() throws {
+        for isOpen in [false, true] {
+            let source = Mesh(Mesh.cube().polygons.compactMap { polygon -> Euclid.Polygon? in
+                if isOpen, polygon.plane.normal == .unitY {
+                    return nil
+                }
+                if polygon.plane.normal == .unitX {
+                    return polygon.translated(by: .unitX * Double(Float.ulpOfOne))
+                }
+                return polygon
+            })
+            XCTAssertFalse(source.isWatertight)
+            let mesh = try importSTL(source)
+            XCTAssertEqual(mesh.isWatertight, !isOpen)
+            XCTAssertEqual(mesh.polygons.count, isOpen ? 10 : 12)
+            XCTAssertEqual(mesh.bounds, Mesh.cube().bounds)
+            let boundary = mesh.polygons.holeEdges
+            XCTAssertEqual(boundary.count, isOpen ? 4 : 0)
+            XCTAssertTrue(Set(mesh.polygons.inconsistentlyWoundEdges).subtracting(boundary).isEmpty)
+        }
+    }
+
+    private func importSTL(_ mesh: Mesh) throws -> Mesh {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".stl")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try mesh.write(to: url)
+        let scene = try evaluate(parse("import \"\(url.path)\""), delegate: nil)
+        XCTAssertTrue(scene.build { false })
+        return scene.geometry.merged()
+    }
+
     func testMeshImportCancellationPropagates() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -513,7 +573,7 @@ final class ImportExportTests: XCTestCase {
 
         XCTAssertEqual(delegate.imports, ["triangle.json"])
         XCTAssertEqual(geometry.name, "triangle")
-        XCTAssertEqual(geometry.polygons { false }.count, 2)
+        XCTAssertEqual(geometry.polygons { false }.count, 1)
         XCTAssertEqual(geometry.polygons { false }.first?.vertices.map(\.position), [
             Vector(0, 0, 0),
             Vector(1, 0, 0),
@@ -552,7 +612,8 @@ final class ImportExportTests: XCTestCase {
         let geometry = try XCTUnwrap(value.value as? Geometry)
 
         XCTAssertEqual(delegate.imports, ["Sphere.obj"])
-        XCTAssertEqual(geometry.polygons { false }.count, 2)
+        XCTAssertEqual(geometry.polygons { false }.count, 1)
+        XCTAssertFalse(geometry.isWatertight { false })
         XCTAssertEqual(geometry.polygons { false }.first?.vertices.map(\.position), [
             Vector(0, 0, 0),
             Vector(1, 0, 0),
