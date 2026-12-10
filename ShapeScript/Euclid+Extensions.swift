@@ -9,10 +9,6 @@
 import Euclid
 
 extension Color {
-    var isFinite: Bool {
-        components.allSatisfy(\.isFinite)
-    }
-
     init(unchecked components: [Double]) {
         if let color = Color(components) {
             self = color
@@ -34,19 +30,6 @@ extension Angle {
 
     static func halfturns(_ halfturns: Double) -> Angle {
         self.init(halfturns: halfturns)
-    }
-}
-
-extension Vector {
-    var isFinite: Bool {
-        components.allSatisfy(\.isFinite)
-    }
-}
-
-extension Bounds {
-    var isFinite: Bool {
-        self == .empty || min.components.allSatisfy(\.isFinite) &&
-            max.components.allSatisfy(\.isFinite)
     }
 }
 

@@ -1386,41 +1386,6 @@ private extension Collection<Geometry> {
 }
 
 private extension Path {
-    /// Unlike filled-region operations, a hull can use open paths and individual points.
-    static func convexHull(
-        of vertices: [Vertex],
-        normal: Vector?,
-        isCancelled: CancellationHandler
-    ) -> Path? {
-        guard !isCancelled() else { return nil }
-        guard let first = vertices.first,
-              let start = vertices.max(by: {
-                  ($0.position - first.position).lengthSquared < ($1.position - first.position).lengthSquared
-              }),
-              let end = vertices.max(by: {
-                  ($0.position - start.position).lengthSquared < ($1.position - start.position).lengthSquared
-              })
-        else { return .empty }
-        let axis = end.position - start.position
-        let third = vertices.max {
-            axis.cross($0.position - start.position).lengthSquared <
-                axis.cross($1.position - start.position).lengthSquared
-        }
-        guard let third, let plane = Plane(
-            normal: axis.cross(third.position - start.position), pointOnPlane: start.position
-        ) else {
-            // Collinear points have an open hull between their extreme positions.
-            return Path([start, end].map { .point($0.position, color: $0.color) })
-        }
-        // Reject 3D inputs before doing any hull construction; the mesh builder handles them.
-        guard vertices.allSatisfy({ !isCancelled() && plane.intersects($0.position) }) else { return nil }
-        let mesh = Mesh.convexHull(of: vertices, isCancelled: isCancelled)
-        guard !isCancelled() else { return nil }
-        return Path.union(mesh.polygons.filter {
-            $0.plane.normal.dot(normal ?? plane.normal) > 0
-        }.map(Path.init), isCancelled: isCancelled)
-    }
-
     func trimmingEnds(by distance: Double) -> Path? {
         guard subpaths.count == 1, !isClosed else {
             return self

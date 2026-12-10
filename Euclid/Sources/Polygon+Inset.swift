@@ -79,6 +79,7 @@ private extension Polygon {
             }
             let flatteningPlane = FlatteningPlane(normal: polygon.plane.normal)
             let points = vertices.map { flatteningPlane.flattenPoint($0.position) }
+            // Adjacent offset planes can displace a vertex away from this face's offset plane.
             if pointsAreSelfIntersecting(points, isClosed: true) {
                 let resolved = resolveInsetIntersections(
                     in: vertices,
@@ -88,23 +89,11 @@ private extension Polygon {
                     interpolate: { $0.lerp($1, $2) }
                 ).dropLast()
                 if resolved.count > 2, !verticesAreDegenerate(resolved) {
-                    return [Polygon(
-                        unchecked: Array(resolved),
-                        normal: polygon.plane.normal,
-                        isConvex: nil, // Inset can alter shape
-                        sanitizeNormals: false,
-                        material: polygon.material
-                    )]
+                    return [Polygon](Array(resolved), material: polygon.material, isCancelled: isCancelled)
                 }
             }
             if vertices.count > 2, !verticesAreDegenerate(vertices) {
-                return [Polygon(
-                    unchecked: vertices,
-                    normal: polygon.plane.normal,
-                    isConvex: nil, // Inset can alter shape
-                    sanitizeNormals: false,
-                    material: polygon.material
-                )]
+                return [Polygon](vertices, material: polygon.material, isCancelled: isCancelled)
             }
             let resolved = resolveInsetIntersections(
                 in: vertices,
@@ -114,25 +103,21 @@ private extension Polygon {
                 interpolate: { $0.lerp($1, $2) }
             ).dropLast()
             if resolved.count > 2, !verticesAreDegenerate(resolved) {
-                return [Polygon(
-                    unchecked: Array(resolved),
-                    normal: polygon.plane.normal,
-                    isConvex: nil, // Inset can alter shape
-                    sanitizeNormals: false,
-                    material: polygon.material
-                )]
+                return [Polygon](Array(resolved), material: polygon.material, isCancelled: isCancelled)
             }
-            return polygon.splitCollapsedInset(vertices, by: distance) ?? []
+            return polygon.splitCollapsedInset(vertices, by: distance, isCancelled: isCancelled) ?? []
         }
         let polygons = moved(self)
         if !polygons.isEmpty {
             return polygons
         }
-        return triangulate().flatMap(moved)
+        return triangulate(isCancelled: isCancelled).flatMap(moved)
     }
 
     /// Splits a concave inset polygon around the first pair of edges that collapsed.
-    func splitCollapsedInset(_ insetVertices: [Vertex], by distance: Double) -> [Polygon]? {
+    func splitCollapsedInset(
+        _ insetVertices: [Vertex], by distance: Double, isCancelled: Euclid.CancellationHandler
+    ) -> [Polygon]? {
         let source = vertices
         let inset = insetVertices
         let count = min(source.count, inset.count)
@@ -157,11 +142,7 @@ private extension Polygon {
             guard vertices.count > 2, !verticesAreDegenerate(vertices) else {
                 return []
             }
-            return [Polygon](
-                Array(vertices),
-                plane: plane,
-                material: material
-            )
+            return [Polygon](vertices, material: material, isCancelled: isCancelled)
         }
     }
 
@@ -250,7 +231,11 @@ extension [Polygon] {
     }
 
     /// Inset along face normals
-    func insetFaces(by distance: Double, isCancelled: CancellationHandler) -> [Polygon] {
+    func insetFaces(
+        by distance: Double,
+        hasFoldedFaces: inout Bool,
+        isCancelled: CancellationHandler
+    ) -> [Polygon] {
         guard !isCancelled() else { return [] }
         let source = mergingVertices(withPrecision: epsilon, isCancelled: isCancelled)
         var vertexInfo = [Vector: (planes: [Plane], neighbors: Set<Vector>)]()
@@ -365,11 +350,15 @@ extension [Polygon] {
                     wasCancelled = true
                     return [Polygon]()
                 }
-                return polygon.insetPolygons(
+                let inset = polygon.insetPolygons(
                     using: positionCache,
                     by: distance,
                     isCancelled: isCancelled
                 )
+                if distance > 0, !isConvexSurface, !hasFoldedFaces {
+                    hasFoldedFaces = inset.contains { $0.plane.normal.dot(polygon.plane.normal) < 0 }
+                }
+                return inset
             }
             .removingCollapsedInsetSheets(by: distance, isCancelled: isCancelled)
         guard distance > 0, isConvexSurface else {
@@ -388,12 +377,42 @@ extension [Polygon] {
         guard !isCancelled(), distance > 0, count > 1 else {
             return self
         }
+        // A matching normal must fall in the opposite normal's cell or a neighboring cell.
+        func normalCell(_ normal: Vector) -> SIMD3<Int> {
+            let scaled = normal / (2 * planeEpsilon)
+            return SIMD3(
+                Int(scaled.x.rounded(.down)),
+                Int(scaled.y.rounded(.down)),
+                Int(scaled.z.rounded(.down))
+            )
+        }
         let polygons = self
+        var indicesByNormal = [SIMD3<Int>: [Int]]()
+        for (index, polygon) in polygons.enumerated() {
+            if index.isMultiple(of: cancellationCheckInterval), isCancelled() { return self }
+            indicesByNormal[normalCell(polygon.plane.normal), default: []].append(index)
+        }
         let originalHoleCount = polygons.holeEdges(isCancelled: isCancelled).count
+        guard !isCancelled() else { return self }
         var removed = Set<Int>()
         for i in polygons.indices where !removed.contains(i) {
             if i.isMultiple(of: cancellationCheckInterval), isCancelled() { break }
-            for j in polygons.indices.dropFirst(i + 1) where !removed.contains(j) {
+            let plane = polygons[i].plane
+            let opposite = normalCell(-plane.normal)
+            var candidates = [Int]()
+            for x in opposite.x - 1 ... opposite.x + 1 {
+                for y in opposite.y - 1 ... opposite.y + 1 {
+                    for z in opposite.z - 1 ... opposite.z + 1 {
+                        guard let indices = indicesByNormal[SIMD3(x, y, z)] else { continue }
+                        candidates += indices.filter {
+                            $0 > i && !removed.contains($0) &&
+                                abs(plane.w + polygons[$0].plane.w) < distance + epsilon
+                        }
+                    }
+                }
+            }
+            // Removing a pair can affect later pairs, so retain the original face order.
+            for j in candidates.sorted() {
                 if j.isMultiple(of: cancellationCheckInterval), isCancelled() { break }
                 guard polygons[i].isCollapsedInsetSheetPair(with: polygons[j], by: distance) else {
                     continue
@@ -426,7 +445,10 @@ private extension Collection<Plane> {
         case 1:
             return planes[0].nearestPoint(to: position)
         case 2:
-            return planes[0].intersection(with: planes[1])?.nearestPoint(to: position) ?? position
+            if let line = planes[0].intersection(with: planes[1]) {
+                return line.nearestPoint(to: position)
+            }
+            return planes.bestFitIntersection(near: position) ?? position
         case 3:
             if let line = planes[0].intersection(with: planes[1]),
                let point = line.intersection(with: planes[2])
@@ -435,7 +457,7 @@ private extension Collection<Plane> {
             }
             fallthrough
         default:
-            return planes.bestFitIntersection ?? position
+            return planes.bestFitIntersection(near: position) ?? position
         }
     }
 }

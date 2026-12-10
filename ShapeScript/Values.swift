@@ -197,7 +197,7 @@ extension Value {
         case let .range(range):
             range.isFinite
         case let .bounds(bounds):
-            bounds.isFinite
+            bounds == .empty || bounds.isFinite
         case let .object(values):
             values.values.allSatisfy(\.isFinite)
         case let .pretransformed(value):

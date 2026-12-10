@@ -1602,21 +1602,6 @@ extension Color {
         }
     }
 
-    public init?(hexString: String) {
-        var digits = hexString.hasPrefix("#") ? String(hexString.dropFirst()) : hexString
-        if digits.count == 3 || digits.count == 4 {
-            digits = digits.map { "\($0)\($0)" }.joined()
-        }
-        if digits.count == 6 { digits += "ff" }
-        guard digits.count == 8, let rgba = UInt32(digits, radix: 16) else { return nil }
-        self.init(
-            red: Double(rgba >> 24) / 255,
-            green: Double((rgba >> 16) & 255) / 255,
-            blue: Double((rgba >> 8) & 255) / 255,
-            alpha: Double(rgba & 255) / 255
-        )
-    }
-
     // CSS Color Module Level 4 named colors, plus transparent.
     // https://www.w3.org/TR/css-color-4/#named-colors
     private static let svgNamedColors: [String: String] = [

@@ -348,6 +348,79 @@ final class MeshInsetTests: XCTestCase {
         XCTAssertEqual(Set(mesh.polygons.map(\.material)), [material])
     }
 
+    func testInsetRebuildsPlanesOfMovedPyramidFaces() throws {
+        let corners: [Vector] = [[-2, -1], [2, -1], [2, 1], [-2, 1]]
+        let tip = Vector(0.4, 0.1, 1.5)
+        let base = try XCTUnwrap(Polygon(corners.reversed()))
+        let sides = try zip(corners, corners.dropFirst() + corners.prefix(1)).map { a, b in
+            try XCTUnwrap(Polygon([a, b, tip]))
+        }
+        let source = Mesh([base] + sides)
+        XCTAssertTrue(source.polygons.areWatertight)
+        for distance in [-0.05, 0.05] {
+            let mesh = source.inset(by: distance)
+            XCTAssertEqual(mesh.polygons.count, source.polygons.count)
+            XCTAssertTrue(mesh.polygons.areWatertight)
+            XCTAssertTrue(mesh.polygons.allSatisfy { polygon in
+                polygon.vertices.allSatisfy(polygon.plane.intersects)
+            })
+            XCTAssertTrue(zip(sides, mesh.polygons.dropFirst()).contains {
+                !$0.plane.isParallel(to: $1.plane)
+            })
+        }
+    }
+
+    func testInsetMovesTheTipOfAnAlmostFlatTriangulatedCap() throws {
+        let cube = Mesh.cube(size: 2)
+        let cap = try XCTUnwrap(cube.polygons.first { $0.plane.normal == .unitZ })
+        let tip = Vector(0, 0, 1.0001)
+        let triangles = try cap.orderedEdges.map { edge in
+            try XCTUnwrap(Polygon([edge.start, edge.end, tip]))
+        }
+        let source = Mesh(cube.polygons.filter { $0 != cap } + triangles)
+        XCTAssertTrue(source.polygons.areWatertight)
+        for distance in [-0.1, 0.1] {
+            let mesh = source.inset(by: distance)
+            XCTAssertTrue(mesh.polygons.areWatertight)
+            XCTAssertEqual(mesh.bounds.max.z, tip.z - distance, accuracy: 2e-5)
+        }
+    }
+
+    func testInsetSeparatesSolidAcrossCollapsedTriangulatedBridge() {
+        let outline = Path([
+            .point(-3, -1.5), .point(-0.5, -1.5), .point(-0.5, -0.4),
+            .point(0.5, -0.4), .point(0.5, -1.5), .point(3, -1.5),
+            .point(3, 1.5), .point(0.5, 1.5), .point(0.5, 0.4),
+            .point(-0.5, 0.4), .point(-0.5, 1.5), .point(-3, 1.5),
+        ]).closed()
+        let source = Mesh.extrude(outline, depth: 3).triangulate().withoutTexcoords()
+        XCTAssertTrue(source.polygons.areWatertight)
+
+        let result = source.inset(by: 0.6)
+        XCTAssertTrue(result.polygons.areWatertight)
+        XCTAssertTrue(result.polygons.areConsistentlyWound)
+        XCTAssertEqual(result.submeshes.count, 2)
+        XCTAssertEqual(result.bounds.min.x, -2.4, accuracy: 0.08)
+        XCTAssertEqual(result.bounds.max.x, 2.4, accuracy: 0.08)
+        for part in result.submeshes {
+            XCTAssertTrue(part.bounds.max.x < 0 || part.bounds.min.x > 0)
+            XCTAssertGreaterThan(part.signedVolume, 0)
+        }
+    }
+
+    func testRemovesCollapsedInsetSheetsAcrossNormalCells() throws {
+        let front = try XCTUnwrap(Polygon([Vector(-1, -1), [1, -1], [1, 1], [-1, 1]]))
+        let back = front.inverted()
+            .rotated(by: .yaw(.radians(planeEpsilon / 2)))
+            .translated(by: .unitZ * 0.01)
+        let other = front.translated(by: .unitZ)
+
+        XCTAssertEqual(
+            [front, other, back].removingCollapsedInsetSheets(by: 0.05, isCancelled: { false }),
+            [other]
+        )
+    }
+
     func testInsetConeDoesNotTurnTipInsideOut() {
         let cone = Mesh.cone()
         let mesh = cone.inset(by: 0.1)
