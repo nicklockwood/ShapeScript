@@ -283,20 +283,54 @@ final class GeometryTests: XCTestCase {
         }
     }
 
-    func testPathBooleansRejectNonCoplanarOperands() {
+    func testPathBooleansRejectOpenOperands() {
+        let openPath = """
+        path {
+            point 0
+            point 1 0
+            point 0 1
+        }
+        """
         for operation in ["union", "difference", "intersection", "xor"] {
-            for transform in ["rotate 0.2 0 1 0", "translate 0 0 1"] {
+            for operand in [openPath, "group { \(openPath) }"] {
                 let source = """
                 \(operation) {
                     circle
-                    \(transform)
-                    square { size 0.8 }
+                    \(operand)
+                }
+                """
+                XCTAssertThrowsError(try evaluate(parse(source), delegate: nil)) { error in
+                    XCTAssertEqual((error as? RuntimeError)?.message, "2D '\(operation)' requires closed paths")
+                }
+            }
+        }
+    }
+
+    func testPathBooleansRejectNonCoplanarOperands() {
+        for operation in ["union", "difference", "intersection", "xor"] {
+            for operand in [
+                "square { orientation 0 0.2 0 }",
+                "square { position 0 0 1 }",
+                """
+                path {
+                    point 0 0 0
+                    point 1 0 0
+                    point 1 1 1
+                    point 0 1 0
+                    point 0 0 0
+                }
+                """,
+            ] {
+                let source = """
+                \(operation) {
+                    circle
+                    \(operand)
                 }
                 """
                 XCTAssertThrowsError(try evaluate(parse(source), delegate: nil)) { error in
                     XCTAssertEqual(
                         (error as? RuntimeError)?.message,
-                        "2D '\(operation)' requires closed, coplanar paths"
+                        "2D '\(operation)' requires paths to be on the same plane"
                     )
                 }
             }
