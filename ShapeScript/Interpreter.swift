@@ -550,7 +550,7 @@ final class UserBlock: @unchecked Sendable {
         self.declarationContext = declarationContext
     }
 
-    func evaluate(with state: BlockState) throws -> Value {
+    func evaluate(with state: BlockState, from callerURL: URL?) throws -> Value {
         do {
             let context = declarationContext.pushDefinition(symbols: symbols)
             context.apply(state)
@@ -685,7 +685,7 @@ final class UserBlock: @unchecked Sendable {
                     at: e.range
                 )
             }
-            if baseURL == state.baseURL {
+            if baseURL == callerURL {
                 throw error
             }
             throw RuntimeErrorType.importError(ProgramError(error), for: baseURL, in: source)
@@ -735,7 +735,7 @@ extension Call: Equatable {
                 case let .function(function, argument):
                     try function.evaluate(with: argument, in: context)
                 case let .block(block, argument):
-                    try block.evaluate(with: argument)
+                    try block.evaluate(with: argument, from: context.state.baseURL)
                 }
             }
             throw CallRequest(call: self, range: context.callState.range)
@@ -760,7 +760,7 @@ extension Call: Equatable {
                 case let .function(function, argument):
                     try function.evaluate(with: argument, in: context)
                 case let .block(block, argument):
-                    try block.evaluate(with: argument)
+                    try block.evaluate(with: argument, from: context.state.baseURL)
                 }
                 frames.removeLast()
                 if let parent = frames.indices.last {

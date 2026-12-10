@@ -6844,6 +6844,38 @@ final class InterpreterTests: XCTestCase {
         XCTAssertEqual(delegate.log, [100])
     }
 
+    func testImportedRecursiveBlockErrorUsesItsOwnSource() throws {
+        try withTemporaryImportFile("""
+        define recalculate {
+            option amount 0
+            if amount <= 0 {
+                define p point(4 5 6)
+                print p - 1
+            } else {
+                recalculate { amount amount - 1 }
+            }
+        }
+        """) { directory in
+            let source = """
+            import "Imported.shape"
+            define screwHoleExtraPadding 3
+            recalculate { amount 1 }
+            """
+            let documentURL = directory.appendingPathComponent("Main.shape")
+            let importedURL = directory.appendingPathComponent("Imported.shape")
+            let program = try parse(source, at: documentURL)
+            XCTAssertThrowsError(try evaluate(program, delegate: TestDelegate(directory: directory))) { error in
+                let error = ProgramError(error)
+                XCTAssertEqual(error.shapeFileURL(relativeTo: documentURL), importedURL)
+                XCTAssertEqual(
+                    error.messageAndLocation(with: source),
+                    "Error in imported file 'Imported.shape': Type mismatch on line 5."
+                )
+                XCTAssertEqual(error.errorLineAndRange(with: source)?.line, "print p - 1")
+            }
+        }
+    }
+
     func testCallEvaluateUsesCurrentFrameActiveCallStack() throws {
         let source = "probe"
         let range = source.startIndex ..< source.endIndex
