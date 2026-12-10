@@ -1082,6 +1082,9 @@ private func evaluateParameters(
 ) throws -> [(index: Int, value: Value)] {
     var values = [(Int, Value)]()
     loop: for (i, param) in parameters.enumerated() {
+        let sourceIndex = context.sourceIndex
+        context.sourceIndex = param.range.lowerBound
+        defer { context.sourceIndex = sourceIndex }
         guard i < parameters.count - 1, case let .identifier(name) = param.type,
               let symbol = context.commandSetter(for: name)
         else {
@@ -1162,12 +1165,13 @@ private func evaluateBlockParameters(
         children = try evaluateParameters(parameters, in: context)
     }
     for (j, child) in children {
+        let argumentRange = j < parameters.count ? parameters[j].range : range
         guard child.isFinite else {
-            throw RuntimeError(
-                .nonFiniteValue,
-                at: j < parameters.count ? parameters[j].range : range
-            )
+            throw RuntimeError(.nonFiniteValue, at: argumentRange)
         }
+        let sourceIndex = childContext.sourceIndex
+        childContext.sourceIndex = argumentRange.lowerBound
+        defer { childContext.sourceIndex = sourceIndex }
         do {
             try childContext.addValue(child)
         } catch {
@@ -1178,7 +1182,7 @@ private func evaluateBlockParameters(
                     expected: j == 0 ? type.childTypes.errorDescriptionOrBlock : type.childTypes.errorDescription,
                     got: child.typeForError.errorDescription
                 ),
-                at: j < parameters.count ? parameters[j].range : range
+                at: argumentRange
             )
         }
     }

@@ -2527,6 +2527,30 @@ final class InterpreterTests: XCTestCase {
         }
     }
 
+    func testPathBooleanErrorHighlightsImportedPath() throws {
+        try withTemporaryImportFile("""
+        path {
+            point 0
+            point 1
+        }
+        """) { directory in
+            let source = """
+            difference {
+                square
+                import "Imported.shape"
+            }
+            """
+            let documentURL = directory.appendingPathComponent("Main.shape")
+            let importedURL = directory.appendingPathComponent("Imported.shape")
+            let program = try parse(source, at: documentURL)
+            XCTAssertThrowsError(try evaluate(program, delegate: TestDelegate(directory: directory))) { error in
+                let error = ProgramError(error)
+                XCTAssertEqual(error.shapeFileURL(relativeTo: documentURL), importedURL)
+                XCTAssertEqual(error.errorLineAndRange(with: source)?.line, "path {")
+            }
+        }
+    }
+
     func testImportWithTildePath() throws {
         #if os(macOS)
         let program = try parse("import \"~/Desktop/Example Model.stl\"")

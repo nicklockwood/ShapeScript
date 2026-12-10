@@ -720,6 +720,37 @@ public extension Geometry {
         }
     }
 
+    internal func invalidPathOperand(isCancelled: CancellationHandler) -> (geometry: Geometry, isOpen: Bool)? {
+        var referencePlane: Plane?
+        var nonCoplanarOperand: Geometry?
+        for operand in visibleChildren {
+            guard !isCancelled() else { return nil }
+            guard let path = operand.pathOperand(isCancelled: isCancelled) else {
+                // A group can fail while combining its children into a single operand.
+                if case .group = operand.type,
+                   let failure = operand.invalidPathOperand(isCancelled: isCancelled)
+                {
+                    if failure.isOpen { return failure }
+                    nonCoplanarOperand = nonCoplanarOperand ?? failure.geometry
+                } else {
+                    nonCoplanarOperand = nonCoplanarOperand ?? operand
+                }
+                continue
+            }
+            guard !path.isEmpty else { continue }
+            if !path.isClosed { return (operand, true) }
+            guard nonCoplanarOperand == nil else { continue }
+            if let plane = path.plane,
+               referencePlane.map({ plane in path.points.allSatisfy { plane.intersects($0.position) } }) ?? true
+            {
+                referencePlane = referencePlane ?? plane
+            } else {
+                nonCoplanarOperand = operand
+            }
+        }
+        return nonCoplanarOperand.map { ($0, false) }
+    }
+
     /// A conservative profile for bounds calculations that must not evaluate CSG.
     private var boundingPaths: [Path] {
         guard type.path == nil, hasClosedXYPaths else { return paths(pretransformed: true) }

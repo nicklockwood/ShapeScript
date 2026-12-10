@@ -300,7 +300,9 @@ final class GeometryTests: XCTestCase {
                 }
                 """
                 XCTAssertThrowsError(try evaluate(parse(source), delegate: nil)) { error in
-                    XCTAssertEqual((error as? RuntimeError)?.message, "2D '\(operation)' requires closed paths")
+                    guard let error = error as? RuntimeError else { return XCTFail("\(error)") }
+                    XCTAssertEqual(error.message, "2D '\(operation)' requires closed paths")
+                    XCTAssertEqual(source[error.range], "path")
                 }
             }
         }
@@ -328,12 +330,26 @@ final class GeometryTests: XCTestCase {
                 }
                 """
                 XCTAssertThrowsError(try evaluate(parse(source), delegate: nil)) { error in
-                    XCTAssertEqual(
-                        (error as? RuntimeError)?.message,
-                        "2D '\(operation)' requires paths to be on the same plane"
-                    )
+                    guard let error = error as? RuntimeError else { return XCTFail("\(error)") }
+                    XCTAssertEqual(error.message, "2D '\(operation)' requires paths to be on the same plane")
+                    XCTAssertEqual(source[error.range], operand.hasPrefix("path") ? "path" : "square")
                 }
             }
+        }
+    }
+
+    func testPathBooleanErrorHighlightsPathArgument() {
+        let source = """
+        define openOutline path {
+            point 0
+            point 1
+        }
+        difference square openOutline
+        """
+        XCTAssertThrowsError(try evaluate(parse(source), delegate: nil)) { error in
+            guard let error = error as? RuntimeError else { return XCTFail("\(error)") }
+            XCTAssertEqual(error.message, "2D 'difference' requires closed paths")
+            XCTAssertEqual(source[error.range], "openOutline")
         }
     }
 

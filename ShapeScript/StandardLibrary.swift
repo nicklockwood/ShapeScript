@@ -893,26 +893,19 @@ extension EvaluationContext {
         if !operands.allSatisfy(\.hasClosedXYPaths), operands.allSatisfy(\.isPath),
            geometry.path(isCancelled: isCancelled) == nil
         {
-            func hasOpenPath(_ operand: Geometry) -> Bool {
-                guard !isCancelled() else { return false }
-                if case .group = operand.type {
-                    // An open child can prevent the group from forming a path operand.
-                    return operand.visibleChildren.contains(where: hasOpenPath)
-                }
-                return operand.path(pretransformed: true, isCancelled: isCancelled)?.isClosed == false
-            }
-            let hasOpenOperand = operands.contains(where: hasOpenPath)
+            let invalidOperand = geometry.invalidPathOperand(isCancelled: isCancelled)
             if isCancelled() { throw EvaluationCancelled() }
-            if hasOpenOperand {
-                throw RuntimeErrorType.custom(
+            let location = invalidOperand?.geometry.sourceLocation
+            if invalidOperand?.isOpen == true {
+                throw runtimeError(.custom(
                     "2D '\(type.logDescription)' requires closed paths",
                     hint: "Make the first and last points of each outline meet."
-                )
+                ), at: location)
             }
-            throw RuntimeErrorType.custom(
+            throw runtimeError(.custom(
                 "2D '\(type.logDescription)' requires paths to be on the same plane",
                 hint: "Put the paths on the same plane, or use 'group' to keep them separate."
-            )
+            ), at: location)
         }
         return .mesh(geometry)
     }

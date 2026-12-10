@@ -27,14 +27,41 @@ import SceneKit.ModelIO
 public struct SourceLocation: Hashable, Sendable {
     public let line: Int
     public let file: URL?
+    private let column: Int?
 
     public init(at line: Int, in file: URL?) {
+        self.init(at: line, column: nil, in: file)
+    }
+
+    fileprivate init(at line: Int, column: Int?, in file: URL?) {
         self.line = line
         self.file = file
+        self.column = column
+    }
+
+    public static func == (lhs: SourceLocation, rhs: SourceLocation) -> Bool {
+        lhs.line == rhs.line && lhs.file == rhs.file
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(line)
+        hasher.combine(file)
     }
 
     public func range(in source: String) -> SourceRange {
         source.range(ofLine: line)
+    }
+
+    fileprivate func diagnosticRange(in source: String) -> SourceRange {
+        let range = range(in: source)
+        let line = source[range]
+        let start = column.flatMap {
+            source.index(range.lowerBound, offsetBy: $0 - 1, limitedBy: range.upperBound)
+        } ?? line.drop(while: \.isWhitespace).startIndex
+        let token = source[start ..< range.upperBound].prefix {
+            $0.isLetter || $0.isNumber || $0 == "_"
+        }
+        return token.isEmpty ? start ..< range.upperBound : start ..< token.endIndex
     }
 }
 
@@ -127,9 +154,22 @@ final class EvaluationContext {
     var sourceLocation: @Sendable () -> SourceLocation? {
         { [sourceIndex, source, baseURL = state.baseURL] in
             sourceIndex.map {
-                SourceLocation(at: source.line(at: $0), in: baseURL)
+                let (line, column) = source.lineAndColumn(at: $0)
+                return SourceLocation(at: line, column: column, in: baseURL)
             }
         }
+    }
+
+    func runtimeError(_ type: RuntimeErrorType, at location: SourceLocation?) -> Error {
+        guard let location else { return type }
+        if location.file == state.baseURL {
+            return RuntimeError(type, at: location.diagnosticRange(in: source))
+        }
+        guard let url = location.file, case let .program(program)? = importCache.store[url] else {
+            return type
+        }
+        let error = RuntimeError(type, at: location.diagnosticRange(in: program.source))
+        return RuntimeErrorType.importError(ProgramError(error), for: url, in: program.source)
     }
 
     init(
