@@ -80,12 +80,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Settings.shared.previousAppVersion = Settings.shared.appVersion
             Settings.shared.appVersion = appVersion
         }
-        if Settings.shared.showWelcomeScreenAtStartup {
-            welcomeWindowController.showWindow(self)
-            dismissOpenSavePanel()
-        } else if firstLaunchOfNewVersion {
-            whatsNewWindowController?.showWindow(self)
-            dismissOpenSavePanel()
+        if NSClassFromString("XCTestCase") == nil {
+            if Settings.shared.showWelcomeScreenAtStartup {
+                welcomeWindowController.showWindow(self)
+                dismissOpenSavePanel()
+            } else if firstLaunchOfNewVersion {
+                whatsNewWindowController?.showWindow(self)
+                dismissOpenSavePanel()
+            }
         }
         if let files = Bundle.main.urls(forResourcesWithExtension: "shape", subdirectory: "Examples") {
             for url in files.sorted(by: { $0.path < $1.path }) {

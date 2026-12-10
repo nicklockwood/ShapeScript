@@ -1,5 +1,16 @@
 # Change Log
 
+## [1.12.9](https://github.com/nicklockwood/ShapeScript/releases/tag/1.12.9) (2026-12-10)
+
+- Fixed reported error locations in imported functions and recursive blocks
+- Improved error messaging for open or noncoplanar paths in 2D Boolean errors
+- Path points can now be used wherever a vector value is expected
+- Fixed stale missing file errors after correcting an import filename
+- Fixed skewed lofts between compound profiles with uneven sampling
+- Improved mesh inset speed and reduced artifacts on complex meshes
+- Improved cancellation during mesh imports
+- Bumped Euclid to version 0.10.12
+
 ## [1.12.8](https://github.com/nicklockwood/ShapeScript/releases/tag/1.12.8) (2026-12-08)
 
 - Fixed gaps at joins between arcs with nearly matching endpoints
