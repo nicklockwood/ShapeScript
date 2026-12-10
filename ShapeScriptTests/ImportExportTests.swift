@@ -15,13 +15,16 @@ import SceneKit
 #endif
 
 final class ImportExportTests: XCTestCase {
-    func testSTLImportPreservesAnOpenSolidBoundary() throws {
+    func testSTLImportAddsBackfacesWithoutCappingAnOpenBoundary() throws {
         let source = Mesh(Mesh.cube().polygons.filter { $0.plane.normal != .unitY })
         let mesh = try importSTL(source)
-        XCTAssertFalse(mesh.isWatertight)
-        XCTAssertEqual(mesh.polygons.count, 10)
+        XCTAssertTrue(mesh.isWatertight)
+        XCTAssertEqual(mesh.polygons.count, 20)
         XCTAssertEqual(mesh.bounds, source.bounds)
-        XCTAssertTrue(mesh.polygons.allSatisfy { $0.plane.normal != .unitY })
+        XCTAssertFalse(mesh.polygons.contains { polygon in
+            polygon.vertices.allSatisfy { $0.position.y == 0.5 }
+        })
+        XCTAssertEqual(mesh.signedVolume, 0, accuracy: epsilon)
     }
 
     func testScriptMeshAndSTLImportRepairOpenBoundariesTheSameWay() throws {
@@ -37,8 +40,8 @@ final class ImportExportTests: XCTestCase {
         XCTAssertTrue(scene.build { false })
         let mesh = scene.geometry.merged()
         let imported = try importSTL(source)
-        XCTAssertFalse(mesh.isWatertight)
-        XCTAssertEqual(mesh.polygons.count, source.polygons.count)
+        XCTAssertTrue(mesh.isWatertight)
+        XCTAssertEqual(mesh.polygons.count, source.polygons.count * 2)
         XCTAssertEqual(mesh.bounds, imported.bounds)
         XCTAssertEqual(mesh.surfaceArea, imported.surfaceArea, accuracy: epsilon)
         XCTAssertEqual(mesh.signedVolume, imported.signedVolume, accuracy: epsilon)
@@ -57,12 +60,57 @@ final class ImportExportTests: XCTestCase {
             })
             XCTAssertFalse(source.isWatertight)
             let mesh = try importSTL(source)
-            XCTAssertEqual(mesh.isWatertight, !isOpen)
-            XCTAssertEqual(mesh.polygons.count, isOpen ? 10 : 12)
+            XCTAssertTrue(mesh.isWatertight)
+            XCTAssertEqual(mesh.polygons.count, isOpen ? 20 : 12)
             XCTAssertEqual(mesh.bounds, Mesh.cube().bounds)
-            let boundary = mesh.polygons.holeEdges
-            XCTAssertEqual(boundary.count, isOpen ? 4 : 0)
-            XCTAssertTrue(Set(mesh.polygons.inconsistentlyWoundEdges).subtracting(boundary).isEmpty)
+            XCTAssertTrue(mesh.polygons.areConsistentlyWound)
+        }
+    }
+
+    func testSTLImportPreservesSolidThatTouchesAnOpenSurfaceAtAVertex() throws {
+        let cube = Mesh.cube()
+        let face = try XCTUnwrap(Euclid.Polygon([[0.5, 0.5, 0.5], [1.5, 0.5, 0.5], [0.5, 1.5, 0.5]]))
+        let mesh = try importSTL(cube.merge(Mesh([face])))
+        XCTAssertTrue(mesh.isWatertight)
+        XCTAssertEqual(mesh.polygons.count, 14)
+        XCTAssertEqual(mesh.signedVolume, cube.signedVolume, accuracy: epsilon)
+    }
+
+    func testSTLImportDoesNotDoubleExistingBackfaces() throws {
+        let path = Path([.point(-1, 0), .point(0, 0), .point(0, 1)])
+        let doubleSided = Mesh.extrude(path, depth: 2)
+        let mesh = try importSTL(doubleSided)
+        XCTAssertEqual(mesh.polygons.count, 8)
+        XCTAssertEqual(mesh.surfaceArea, doubleSided.surfaceArea, accuracy: epsilon)
+    }
+
+    func testSTLImportLeavesOpenComponentsWithOverusedEdgesUnchanged() throws {
+        let positions: [[Vector]] = [
+            [[0, 0, 0], [1, 0, 0], [0, 1, 0]],
+            [[1, 0, 0], [0, 0, 0], [0, 0, 1]],
+            [[0, 0, 0], [1, 0, 0], [0, 0, -1]],
+        ]
+        let faces = try positions.map { try XCTUnwrap(Euclid.Polygon($0)) }
+        let mesh = try importSTL(Mesh(faces))
+        XCTAssertFalse(mesh.isWatertight)
+        XCTAssertEqual(mesh.polygons.count, 3)
+    }
+
+    func testSTLImportClipsLikeAnOpenPathExtrusion() throws {
+        let path = Path([.point(-1, 0), .point(0, 0), .point(0, 1)])
+        let front = Mesh.extrude(path, depth: 2, faces: .front)
+        let mesh = try importSTL(front)
+        let extrusion = Mesh.extrude(path, depth: 2)
+        let cutter = Mesh.cube(size: 0.75).translated(by: [0, 0, 0.15])
+        XCTAssertLessThan(mesh.subtracting(cutter).surfaceArea, mesh.surfaceArea)
+        for (actual, expected) in [
+            (mesh.subtracting(cutter), extrusion.subtracting(cutter)),
+            (mesh.intersection(cutter), extrusion.intersection(cutter)),
+            (mesh.union(cutter), extrusion.union(cutter)),
+        ] {
+            XCTAssertTrue(actual.isWatertight)
+            XCTAssertEqual(actual.surfaceArea, expected.surfaceArea, accuracy: epsilon)
+            XCTAssertEqual(actual.signedVolume, expected.signedVolume, accuracy: epsilon)
         }
     }
 
@@ -573,7 +621,7 @@ final class ImportExportTests: XCTestCase {
 
         XCTAssertEqual(delegate.imports, ["triangle.json"])
         XCTAssertEqual(geometry.name, "triangle")
-        XCTAssertEqual(geometry.polygons { false }.count, 1)
+        XCTAssertEqual(geometry.polygons { false }.count, 2)
         XCTAssertEqual(geometry.polygons { false }.first?.vertices.map(\.position), [
             Vector(0, 0, 0),
             Vector(1, 0, 0),
@@ -612,8 +660,8 @@ final class ImportExportTests: XCTestCase {
         let geometry = try XCTUnwrap(value.value as? Geometry)
 
         XCTAssertEqual(delegate.imports, ["Sphere.obj"])
-        XCTAssertEqual(geometry.polygons { false }.count, 1)
-        XCTAssertFalse(geometry.isWatertight { false })
+        XCTAssertEqual(geometry.polygons { false }.count, 2)
+        XCTAssertTrue(geometry.isWatertight { false })
         XCTAssertEqual(geometry.polygons { false }.first?.vertices.map(\.position), [
             Vector(0, 0, 0),
             Vector(1, 0, 0),

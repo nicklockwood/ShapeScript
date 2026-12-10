@@ -61,15 +61,13 @@ Vertex RGB colors are interpolated in linear light, with alpha interpolated inde
 
 ## Watertightness
 
-Most of the mesh-construction commands in ShapeScript produce shapes that are *watertight*, meaning that they do not contain any holes that would expose the inside of the polygon surface. Manually-created meshes may contain holes, but ShapeScript now preserves watertightness automatically when it builds the final geometry, so unlike in earlier versions you won't normally need to add extra faces just to make a mesh usable with [CSG](csg.md) operations.
+Most shape builders create *watertight* meshes, where every polygon edge meets another polygon edge. Imported meshes and meshes made with the `mesh` command can have exposed edges. When ShapeScript builds these meshes, it first joins matching edges separated by small rounding errors. If a consistently oriented surface still has exposed edges, ShapeScript adds a copy of each face facing the opposite direction.
 
-The original mesh definition still matters for polygon orientation, colors, and normals, but you generally don't need to duplicate faces by hand just to seal the shape.
-
-That raises another question: how does ShapeScript decide which way a polygon is facing?
+These backfaces share the original faces' positions, so the surface keeps its visible openings and has zero thickness. The paired edges allow the mesh to be used in [CSG](csg.md) operations. Give the surface real thickness if you intend to 3D print it. Meshes with inconsistent face directions or edges shared by more than two faces may still need repair.
 
 ## Winding order
 
-By convention, polygons in ShapeScript are assumed to be defined with [counterclockwise](https://en.wikipedia.org/wiki/Counterclockwise) (aka *anticlockwise*) winding. What that means is that when looking at the polygon from the front, the vertices will be ordered in counterclockwise direction. If you want to explicitly model both sides of a surface, you can add a second polygon with the inverse vertex order:
+By convention, polygons in ShapeScript are assumed to be defined with [counterclockwise](https://en.wikipedia.org/wiki/Counterclockwise) (aka *anticlockwise*) winding. What that means is that when looking at the polygon from the front, the vertices will be ordered in counterclockwise direction. To give each side of a surface a different color, define the back face with its points in reverse order:
 
 ```swift
 mesh {

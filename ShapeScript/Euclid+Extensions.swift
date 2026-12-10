@@ -155,16 +155,27 @@ extension Path {
 }
 
 extension Mesh {
-    /// Weld matching boundary edges within Float rounding precision.
-    func stitchingPrecisionCracks(isCancelled: CancellationHandler) -> Mesh {
+    /// Weld precision cracks and add backfaces to consistently wound open surfaces.
+    func repairingBoundaries(isCancelled: CancellationHandler) -> Mesh {
         guard !isEmpty, !isCancelled(), bounds.isFinite,
-              let originalUses = meshEdgeUses(polygons, isCancelled: isCancelled)
+              let originalTopology = MeshTopology(polygons, isCancelled: isCancelled)
         else { return self }
+        let (mesh, topology) = stitchingPrecisionCracks(in: originalTopology, isCancelled: isCancelled) ??
+            (self, originalTopology)
+        return mesh.addingBackfaces(to: topology, isCancelled: isCancelled)
+    }
+
+    /// Weld matching boundary edges within Float rounding precision.
+    private func stitchingPrecisionCracks(
+        in topology: MeshTopology,
+        isCancelled: CancellationHandler
+    ) -> (Mesh, MeshTopology)? {
+        let originalUses = topology.edgeUses
         let boundary = originalUses.compactMap { edge, use -> LineSegment? in
             guard use.count == 1 else { return nil }
             return use.forward == 1 ? edge : edge.inverted()
         }.sorted()
-        guard boundary.count > 1 else { return self }
+        guard boundary.count > 1 else { return nil }
 
         let scale = (bounds.min.components + bounds.max.components).map(abs).max() ?? 0
         let tolerance = max(1e-8, 2 * Double(Float.ulpOfOne) * scale)
@@ -180,7 +191,7 @@ extension Mesh {
         }
         var matches = [LineSegment: LineSegment]()
         for edge in boundary {
-            guard !isCancelled() else { return self }
+            guard !isCancelled() else { return nil }
             // Short edges near the tolerance are too ambiguous to weld.
             guard edge.length > 4 * tolerance else { continue }
             let endCell = cell(edge.end)
@@ -203,13 +214,13 @@ extension Mesh {
         var positions = [Vector: Vector]()
         var stitchedEdges = Set<LineSegment>()
         for edge in boundary {
-            guard !isCancelled() else { return self }
+            guard !isCancelled() else { return nil }
             guard let other = matches[edge], edge < other, matches[other] == edge else { continue }
             for (a, b) in [(edge.start, other.end), (edge.end, other.start)] {
                 let position = min(a, b)
                 for point in [a, b] {
                     if let previous = positions.updateValue(position, forKey: point), previous != position {
-                        return self
+                        return nil
                     }
                 }
             }
@@ -217,11 +228,11 @@ extension Mesh {
                 stitchedEdges.insert(stitched)
             }
         }
-        guard !stitchedEdges.isEmpty else { return self }
+        guard !stitchedEdges.isEmpty else { return nil }
 
         var repaired = polygons
         for (index, polygon) in polygons.enumerated() {
-            guard !isCancelled() else { return self }
+            guard !isCancelled() else { return nil }
             guard polygon.vertices.contains(where: { vertex in
                 positions[vertex.position].map { $0 != vertex.position } ?? false
             }) else { continue }
@@ -230,41 +241,94 @@ extension Mesh {
             }
             guard polygon.isConvex, let moved = Polygon(vertices, material: polygon.material),
                   moved.isConvex, moved.plane.normal.dot(polygon.plane.normal) > 0
-            else { return self }
+            else { return nil }
             repaired[index] = moved
         }
-        guard let repairedUses = meshEdgeUses(repaired, isCancelled: isCancelled),
-              repairedUses.values.lazy.filter({ $0.count == 1 }).count == boundary.count - 2 * stitchedEdges.count,
+        guard let repairedTopology = MeshTopology(repaired, isCancelled: isCancelled) else { return nil }
+        let repairedUses = repairedTopology.edgeUses
+        guard repairedUses.values.lazy.filter({ $0.count == 1 }).count == boundary.count - 2 * stitchedEdges.count,
               stitchedEdges.allSatisfy({ repairedUses[$0]?.isJoined == true }),
-              repairedUses.allSatisfy({ edge, use in use.isManifold || use == originalUses[edge] })
-        else { return self }
-        return Mesh(repaired)
+              repairedUses.allSatisfy({ edge, use in
+                  use.isManifold || originalUses[edge]?.hasSameCounts(as: use) == true
+              })
+        else { return nil }
+        return (Mesh(repaired), repairedTopology)
+    }
+
+    private func addingBackfaces(to topology: MeshTopology, isCancelled: CancellationHandler) -> Mesh {
+        var openComponents = Set<Int>()
+        var inconsistentComponents = Set<Int>()
+        for use in topology.edgeUses.values {
+            guard !isCancelled() else { return self }
+            let component = topology.components[use.firstPolygon]
+            if use.count == 1 {
+                openComponents.insert(component)
+            } else if !use.isJoined {
+                inconsistentComponents.insert(component)
+            }
+        }
+        let components = openComponents.subtracting(inconsistentComponents)
+        guard !components.isEmpty else { return self }
+
+        var result = polygons
+        for (index, polygon) in polygons.enumerated() where components.contains(topology.components[index]) {
+            guard !isCancelled() else { return self }
+            result.append(polygon.inverted())
+        }
+        return Mesh(result)
     }
 }
 
-private struct MeshEdgeUse: Equatable {
+private struct MeshEdgeUse {
+    let firstPolygon: Int
     var forward = 0
     var backward = 0
 
     var count: Int { forward + backward }
     var isJoined: Bool { forward == 1 && backward == 1 }
     var isManifold: Bool { forward <= 1 && backward <= 1 }
+
+    func hasSameCounts(as other: Self) -> Bool {
+        forward == other.forward && backward == other.backward
+    }
 }
 
-private func meshEdgeUses(_ polygons: [Polygon], isCancelled: CancellationHandler) -> [LineSegment: MeshEdgeUse]? {
-    var result = [LineSegment: MeshEdgeUse]()
-    for polygon in polygons {
-        guard !isCancelled() else { return nil }
-        for edge in polygon.orderedEdges {
-            let key = LineSegment(undirected: edge)
-            if key == edge {
-                result[key, default: MeshEdgeUse()].forward += 1
-            } else {
-                result[key, default: MeshEdgeUse()].backward += 1
+private struct MeshTopology {
+    let edgeUses: [LineSegment: MeshEdgeUse]
+    /// A surface's faces are connected by edges. Surfaces can touch at a vertex.
+    let components: [Int]
+
+    init?(_ polygons: [Polygon], isCancelled: CancellationHandler) {
+        var parents = Array(polygons.indices)
+        func root(of index: Int) -> Int {
+            var index = index
+            while parents[index] != index {
+                parents[index] = parents[parents[index]]
+                index = parents[index]
+            }
+            return index
+        }
+        var edgeUses = [LineSegment: MeshEdgeUse]()
+        for (index, polygon) in polygons.enumerated() {
+            guard !isCancelled() else { return nil }
+            for edge in polygon.orderedEdges {
+                let key = LineSegment(undirected: edge)
+                var use = edgeUses[key] ?? MeshEdgeUse(firstPolygon: index)
+                let a = root(of: index), b = root(of: use.firstPolygon)
+                if a != b {
+                    parents[max(a, b)] = min(a, b)
+                }
+                if key == edge {
+                    use.forward += 1
+                } else {
+                    use.backward += 1
+                }
+                edgeUses[key] = use
             }
         }
+        self.edgeUses = edgeUses
+        self.components = polygons.indices.map(root)
     }
-    return result
 }
 
 #if canImport(UIKit)

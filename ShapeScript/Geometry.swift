@@ -2513,7 +2513,7 @@ private extension Geometry {
             reportMeshBuild(1)
             var mesh = trackedMesh ?? cachedMesh
             if case .mesh = type {
-                mesh = mesh?.stitchingPrecisionCracks(isCancelled: isCancelled)
+                mesh = mesh?.repairingBoundaries(isCancelled: isCancelled)
             } else {
                 mesh = mesh?.makeWatertight(isCancelled: isCancelled)
             }

@@ -110,6 +110,8 @@ define rocket {
 
 Imported model materials are preserved unless explicitly overridden. A ShapeScript color replaces the entire base color, including alpha, across all imported materials and vertex colors. A texture replaces the previous base color. Other material properties are preserved unless overridden.
 
+ShapeScript joins small cracks caused by rounding errors. Open surfaces with consistent face directions receive backfaces while retaining their visible openings. See [Watertightness](meshes.md#watertightness) for how this affects CSG and 3D printing.
+
 ### Named Geometry
 
 Append `#name` to a ShapeScript or model filename to import just the geometry with that name:

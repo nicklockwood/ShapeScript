@@ -1468,7 +1468,7 @@ final class TypesystemTests: XCTestCase {
         ])
         let geometry = try XCTUnwrap(value.as(type)?.value as? Geometry)
         XCTAssertEqual(geometry.name, "triangle")
-        XCTAssertEqual(geometry.polygons { false }.count, 1)
+        XCTAssertEqual(geometry.polygons { false }.count, 2)
         XCTAssertEqual(geometry.polygons { false }.first, polygon)
     }
 
@@ -1515,7 +1515,7 @@ final class TypesystemTests: XCTestCase {
         }
         let geometry = try XCTUnwrap(value.as(type)?.value as? Geometry)
         XCTAssertEqual(geometry.name, "triangle")
-        XCTAssertEqual(geometry.polygons { false }.count, 1)
+        XCTAssertEqual(geometry.polygons { false }.count, 2)
     }
 
     func testCastObjectToPathUsesMemberwiseConstructor() throws {
