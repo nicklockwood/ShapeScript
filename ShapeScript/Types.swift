@@ -363,12 +363,20 @@ struct BlockType {
     let options: Options
     let childTypes: ValueType
     let returnType: ValueType
+    let capturesPointDetail: Bool
 
-    init(_ symbols: Symbols, _ options: Options, _ childTypes: ValueType, _ returnType: ValueType) {
+    init(
+        _ symbols: Symbols,
+        _ options: Options,
+        _ childTypes: ValueType,
+        _ returnType: ValueType,
+        capturesPointDetail: Bool = false
+    ) {
         self.symbols = options.mapValues { .placeholder($0) }.merging(symbols) { $1 }
         self.options = options
         self.childTypes = childTypes
         self.returnType = returnType
+        self.capturesPointDetail = capturesPointDetail
     }
 }
 
@@ -376,7 +384,9 @@ extension BlockType {
     static let builder: Self = .init(.builder, [:], .path, .mesh)
     static let shape: Self = .init(.shape, [:], .void, .mesh)
     static let group: Self = .init(.group, [:], .mesh, .mesh)
-    static let path: Self = .init(.path, ["length": .number, "size": .size], .union([.point, .path]), .path)
+    static let path: Self = .init(
+        .path, ["length": .number, "size": .size], .union([.point, .path]), .path, capturesPointDetail: true
+    )
     static let pathShape: Self = .init(.pathShape, [:], .void, .path)
     static let mesh: Self = .init(.mesh, [:], .union([.polygon, .mesh]), .mesh)
     static let hull: Self = .init(.hull, [:], .union([.point, .path, .mesh]), .mesh)
@@ -678,7 +688,7 @@ extension Value {
             return .tuple(value.components.map { .number($0) })
         case let (.size(value), .vector):
             return .vector(value)
-        case let (.point(point), .vector):
+        case let (.point(point, _), .vector):
             return .vector(point.position)
         case let (.rotation(value), .list(type)) where
             type != .numberOrAngle && ValueType.halfturns.isSubtype(of: type):

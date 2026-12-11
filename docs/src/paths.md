@@ -97,7 +97,22 @@ path {
 
 ![Smooth arc](../images/smooth-arc.png)
 
-If multiple `curve` commands (control points) are used in sequence, an end-point will be interpolated at the mid-point between them. This allows you to easily create complex curves such as an "S" shape.
+Within a `path` block, each `detail` command applies to the curved points that follow it, up to the next `detail` command. Curved points before the first command use the detail from the enclosing scope:
+
+```swift
+path {
+    point 0 0
+    detail 64
+    curve 1 2
+    detail 16
+    curve 3 -2
+    point 4 0
+}
+```
+
+![Variable detail curve](../images/variable-detail-curve.png)
+
+If multiple `curve` commands (control points) are used in sequence, an end-point will be interpolated at the mid-point between them. This allows you to easily create complex curves such as the "S" shape above.
 
 You can also create closed paths entirely using `curve` points. Eight `curve` points arranged in an octagon can closely approximate a circle (the ninth point is just a duplicate of the first, to close the path):
 

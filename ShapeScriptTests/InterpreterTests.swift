@@ -1798,6 +1798,99 @@ final class InterpreterTests: XCTestCase {
         XCTAssertTrue(path.points.last?.isCurved ?? false)
     }
 
+    func testPathDetailAppliesToFollowingCurves() throws {
+        let scene = try evaluate(parse("""
+        detail 8
+        path {
+            detail 8
+            curve 0
+            detail 16
+            curve 1
+            detail 32
+            curve 1 1
+            curve 0 1
+            curve 0
+        }
+        """), delegate: nil)
+        let path = try XCTUnwrap(scene.children.first?.path())
+        let points: [PathPoint] = [.curve(0, 0), .curve(1, 0), .curve(1, 1), .curve(0, 1), .curve(0, 0)]
+        let expected = Path.curve(points) { [2, 4, 8, 8, 8][$0] }
+
+        XCTAssertEqual(path.points.map(\.position), expected.points.map(\.position))
+    }
+
+    func testPathDetailChangesWithinAConditional() throws {
+        let scene = try evaluate(parse("""
+        detail 8
+        path {
+            point 0 0
+            if true {
+                curve 1 2
+                detail 32
+                curve 3 -2
+            }
+            point 4 0
+        }
+        """), delegate: nil)
+        let path = try XCTUnwrap(scene.children.first?.path())
+        let points: [PathPoint] = [.point(0, 0), .curve(1, 2), .curve(3, -2), .point(4, 0)]
+        let expected = Path.curve(points) { $0 == 2 ? 8 : 2 }
+
+        XCTAssertEqual(path.points.map(\.position), expected.points.map(\.position))
+    }
+
+    func testPathPointExposesResolvedDetail() throws {
+        let context = EvaluationContext(source: "", delegate: nil).push(.path)
+        context.state.detail = 24
+        try context.addValue(.point(.curve(0, 0)))
+        try context.addValue(.point(.curve(1, 0), detail: 0))
+
+        let details = try context.state.children.map { try $0.member("detail", isCancelled: { false }) }
+        XCTAssertEqual(details, [.number(24), .number(0)])
+    }
+
+    func testCurveBlockCanOverridePathDetail() throws {
+        let scene = try evaluate(parse("""
+        detail 8
+        path {
+            point 0 0
+            curve {
+                position 1 2
+                detail 32
+            }
+            curve 3 -2
+            point 4 0
+            detail 64
+        }
+        """), delegate: nil)
+        let path = try XCTUnwrap(scene.children.first?.path())
+        let points: [PathPoint] = [.point(0, 0), .curve(1, 2), .curve(3, -2), .point(4, 0)]
+        let expected = Path.curve(points) { $0 == 1 ? 8 : 2 }
+
+        XCTAssertEqual(path.points.map(\.position), expected.points.map(\.position))
+    }
+
+    func testDetailOnReusableCurvedPointSurvivesTranslation() throws {
+        let scene = try evaluate(parse("""
+        define control point {
+            position 0 2
+            isCurved true
+            detail 32
+        }
+        path {
+            detail 0
+            point 0 0
+            translate 1 0
+            control
+            point 1 0
+        }
+        """), delegate: nil)
+        let path = try XCTUnwrap(scene.children.first?.path())
+        let expected = Path.curve([.point(0, 0), .curve(1, 2), .point(2, 0)], detail: 8)
+
+        XCTAssertEqual(path.points.map(\.position), expected.points.map(\.position))
+    }
+
     func testPointWithTupleSyntaxInPath() throws {
         let program = try parse("""
         path {

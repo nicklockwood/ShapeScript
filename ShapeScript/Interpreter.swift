@@ -582,8 +582,8 @@ final class UserBlock: @unchecked Sendable {
                     switch child.unpretransformed() {
                     case let .list(values):
                         return .list(values.map(transform))
-                    case let .point(point):
-                        return .point(point.transformed(by: context.state.transform))
+                    case .point:
+                        return child.transformed(by: context.state.transform)
                     case let .path(path):
                         guard context.state.name.isEmpty else {
                             return .mesh(Geometry(
@@ -1385,8 +1385,9 @@ extension EvaluationContext {
                 return .mesh(m.transformed(by: childTransform))
             case let .vector(v):
                 return .vector(v.transformed(by: childTransform))
-            case let .point(p):
-                return .point(p.transformed(by: childTransform))
+            case let .point(point, detail):
+                let detail = detail ?? (capturesPointDetail && point.isCurved ? state.detail : nil)
+                return .point(point.transformed(by: childTransform), detail: detail)
             case let .polygon(p):
                 return .polygon(p.transformed(by: childTransform).vertexColorsToMaterial(material: state.material))
             case let .path(path):
@@ -2089,7 +2090,7 @@ extension Expression {
                     if case let .list(values) = value {
                         return .tuple(values)
                     }
-                    guard case let .point(point) = value.unpretransformed() else {
+                    guard case let .point(point, _) = value.unpretransformed() else {
                         return value
                     }
                     guard other.type == .point || (2 ... 3).contains(other.values.count) else {
@@ -2319,7 +2320,7 @@ extension Expression {
                         in: context
                     )
                     let type = value.type
-                    if pattern.as(type) != value {
+                    if pattern.as(type)?.matches(value) != true {
                         switch pattern {
                         case let .range(range) where type.isSubtype(of: .numberOrAngle):
                             if !range.contains(value.doubleValue) {
@@ -2327,7 +2328,7 @@ extension Expression {
                             }
                         case let .tuple(values), let .list(values):
                             if !values.contains(where: {
-                                $0.as(type) == value
+                                $0.as(type)?.matches(value) == true
                             }) {
                                 continue
                             }

@@ -265,32 +265,36 @@ private extension MemberProperties {
 
     static let point: MemberProperties = [
         "x": .init(.number) { value, _ in
-            guard case let .point(point) = value else { return nil }
+            guard case let .point(point, _) = value else { return nil }
             return .number(point.position.x)
         },
         "y": .init(.number) { value, _ in
-            guard case let .point(point) = value else { return nil }
+            guard case let .point(point, _) = value else { return nil }
             return .number(point.position.y)
         },
         "z": .init(.number) { value, _ in
-            guard case let .point(point) = value else { return nil }
+            guard case let .point(point, _) = value else { return nil }
             return .number(point.position.z)
         },
         "position": .init(.vector) { value, _ in
-            guard case let .point(point) = value else { return nil }
+            guard case let .point(point, _) = value else { return nil }
             return .vector(point.position)
         },
         "orientation": .init(.optional(.rotation)) { value, _ in
-            guard case let .point(point) = value else { return nil }
+            guard case let .point(point, _) = value else { return nil }
             return point.orientation.map { .rotation($0) } ?? .void
         },
         "color": .init(.optional(.color)) { value, _ in
-            guard case let .point(point) = value else { return nil }
+            guard case let .point(point, _) = value else { return nil }
             return point.color.map { .color($0) } ?? .void
         },
         "isCurved": .init(.boolean) { value, _ in
-            guard case let .point(point) = value else { return nil }
+            guard case let .point(point, _) = value else { return nil }
             return .boolean(point.isCurved)
+        },
+        "detail": .init(.optional(.number)) { value, _ in
+            guard case let .point(_, detail) = value else { return nil }
+            return detail.map { .number(Double($0)) } ?? .void
         },
     ]
 
@@ -605,7 +609,8 @@ private extension MemberwiseConstructor {
         let point = values["isCurved"]?.boolValue == true
             ? PathPoint.curve(position, color: color)
             : PathPoint.point(position, color: color)
-        return .point(point)
+        let detail = values["detail"].flatMap { $0 == .void ? nil : max(0, $0.intValue) }
+        return .point(point, detail: detail)
     }
 
     static let material = MemberwiseConstructor { values in

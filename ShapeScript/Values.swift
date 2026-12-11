@@ -26,7 +26,7 @@ enum Value: Hashable, Sendable {
     case path(Path)
     case mesh(Geometry)
     case polygon(Polygon)
-    case point(PathPoint)
+    case point(PathPoint, detail: Int? = nil)
     case tuple([Value])
     case list([Value])
     case range(RangeValue)
@@ -190,7 +190,7 @@ extension Value {
         case let .text(text):
             text.linespacing?.isFinite != false && text.letterspacing?.isFinite != false &&
                 text.color?.isFinite != false
-        case let .point(point):
+        case let .point(point, _):
             point.position.isFinite
         case let .tuple(values), let .list(values):
             values.allSatisfy(\.isFinite)
@@ -263,12 +263,30 @@ extension Value {
         case let .path(path): path
         case let .mesh(geometry): geometry
         case let .polygon(polygon): polygon
-        case let .point(point): point
+        case let .point(point, _): point
         case let .tuple(values), let .list(values): values.map(\.value)
         case let .range(range): range
         case let .bounds(bounds): bounds
         case let .object(values): values.mapValues { $0.value }
         case let .pretransformed(value): value.value
+        }
+    }
+
+    /// Match switch patterns without comparing curve sampling detail.
+    func matches(_ other: Value) -> Bool {
+        switch (self, other) {
+        case let (.point(lhs, _), .point(rhs, _)):
+            lhs == rhs
+        case let (.tuple(lhs), .tuple(rhs)), let (.list(lhs), .list(rhs)):
+            lhs.count == rhs.count && zip(lhs, rhs).allSatisfy { $0.matches($1) }
+        case let (.object(lhs), .object(rhs)):
+            lhs.count == rhs.count && lhs.allSatisfy { key, value in
+                rhs[key].map { value.matches($0) } == true
+            }
+        case let (.pretransformed(lhs), .pretransformed(rhs)):
+            lhs.matches(rhs)
+        default:
+            self == other
         }
     }
 
@@ -399,7 +417,8 @@ extension Value {
         case let .path(path): .path(path.transformed(by: transform))
         case let .mesh(geometry): .mesh(geometry.transformed(by: transform))
         case let .polygon(polygon): .polygon(polygon.transformed(by: transform))
-        case let .point(point): .point(point.transformed(by: transform))
+        case let .point(point, detail):
+            .point(point.transformed(by: transform), detail: detail)
         case let .list(values): .list(values.map { $0.transformed(by: transform) })
         case let .tuple(values): .tuple(values.map { $0.transformed(by: transform) })
         case let .pretransformed(value): value.transformed(by: transform)

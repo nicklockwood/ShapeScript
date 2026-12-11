@@ -422,7 +422,7 @@ extension Value: Loggable {
         case let .path(path): path
         case let .mesh(mesh): mesh
         case let .polygon(polygon): polygon
-        case let .point(point): point
+        case let .point(point, _): point
         case let .tuple(values), let .list(values): values
         case let .range(range): range
         case let .bounds(bounds): bounds

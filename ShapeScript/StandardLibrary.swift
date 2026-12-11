@@ -272,7 +272,7 @@ extension Symbols {
         "hull": .block(.hull) { context in
             let vertices = try context.state.children.flatMap { child -> [Vertex] in
                 switch child {
-                case let .point(point):
+                case let .point(point, _):
                     [Vertex(point)]
                 case .path, .mesh:
                     []
@@ -402,11 +402,18 @@ extension Symbols {
             size.map { context.state.transform.scale = $0 }
             var subpaths = [Path]()
             var points = [PathPoint]()
+            var detailOverrides = [Int: Int]()
+            let defaultDetail = context.state.detail / 4
             func endPath() {
                 if !points.isEmpty {
-                    subpaths.append(.curve(points, detail: context.state.detail / 4))
+                    if detailOverrides.isEmpty {
+                        subpaths.append(.curve(points, detail: defaultDetail))
+                    } else {
+                        subpaths.append(.curve(points) { detailOverrides[$0] ?? defaultDetail })
+                    }
                 }
                 points.removeAll()
+                detailOverrides.removeAll()
             }
             // This operation constructs a new path, so materialize primitive outlines.
             let children = context.state.children.flatMap { child -> [ShapeScript.Value] in
@@ -418,7 +425,10 @@ extension Symbols {
             for i in children.indices {
                 let child = children[i]
                 switch child {
-                case let .point(point):
+                case let .point(point, detail):
+                    if point.isCurved, let detail, detail / 4 != defaultDetail {
+                        detailOverrides[points.count] = detail / 4
+                    }
                     points.append(point)
                 case let .path(path):
                     if !path.isClosed, let start = path.points.first, let first = points.first {
@@ -594,18 +604,22 @@ extension Symbols {
 
     static let points: Symbols = [
         "point": .function(.point, .point) { parameter, context in
-            var point = parameter.value as! PathPoint
+            guard case .point(var point, let detail) = parameter.unpretransformed() else {
+                preconditionFailure("Expected a point")
+            }
             point.color = point.color ?? context.state.material.color
-            return .point(point)
+            return .point(point, detail: detail)
         },
     ]
 
     static let pathPoints: Symbols = _merge(points, [
         "curve": .command(.point) { parameter, context in
-            var point = parameter.value as! PathPoint
+            guard case .point(var point, let detail) = parameter.unpretransformed() else {
+                preconditionFailure("Expected a point")
+            }
             point.color = point.color ?? context.state.material.color
             point.isCurved = true
-            try context.addValue(.point(point))
+            try context.addValue(.point(point, detail: detail))
         },
     ])
 

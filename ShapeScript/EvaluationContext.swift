@@ -145,6 +145,7 @@ final class EvaluationContext {
     var source: String
     var sourceIndex: String.Index?
     var state = BlockState()
+    private(set) var capturesPointDetail = false
     var background: MaterialProperty?
     var namedObjects: [String: Geometry] = [:]
     var random: RandomSequence
@@ -226,6 +227,7 @@ final class EvaluationContext {
     func push(_ type: BlockType) -> EvaluationContext {
         let new = EvaluationContext(parent: self)
         new.state.childTypes = type.childTypes
+        new.capturesPointDetail = type.capturesPointDetail
         new.symbols = type.symbols
         new.options = type.options
         for (name, symbol) in type.symbols where Symbols.global[name] == nil {
