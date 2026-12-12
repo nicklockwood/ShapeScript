@@ -1,6 +1,6 @@
 # file options
 
---exclude Build, Euclid, LRUCache, SVGPath, Package.swift
+--exclude Build, Package.swift
 
 # format options
 

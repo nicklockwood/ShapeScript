@@ -18,7 +18,7 @@ let package = Package(
     dependencies: [
         .package(
             url: "https://github.com/nicklockwood/Euclid.git",
-            .upToNextMinor(from: "0.10.12")
+            .upToNextMinor(from: "0.10.13")
         ),
         .package(
             url: "https://github.com/nicklockwood/LRUCache.git",
@@ -41,6 +41,7 @@ let package = Package(
         .executableTarget(
             name: "CLI",
             dependencies: [
+                "Euclid",
                 "ShapeScript",
                 .product(name: "ArgumentParser", package: "swift-argument-parser"),
             ],
@@ -57,7 +58,7 @@ let package = Package(
         ),
         .testTarget(
             name: "ShapeScriptTests",
-            dependencies: ["ShapeScript"],
+            dependencies: ["Euclid", "ShapeScript", "SVGPath"],
             path: "ShapeScriptTests",
             exclude: ["TestShapes/", "Stars1.jpg", "EdgeOfTheGalaxyRegular-OVEa6.otf"]
         ),

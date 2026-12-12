@@ -7,46 +7,33 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		012B51B32FF0000000000001 /* ContextMenu.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 012B51B72FF0000000000005 /* ContextMenu.framework */; };
-		012B51B42FF0000000000001 /* ContextMenu.framework in Copy Frameworks */ = {isa = PBXBuildFile; fileRef = 012B51B72FF0000000000005 /* ContextMenu.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		012B51B32FF0000000000001 /* ContextMenu in Frameworks */ = {isa = PBXBuildFile; productRef = A71019000000000000000005 /* ContextMenu */; };
 		012B51B52E8093C100D69BA4 /* ShapeScript.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0158D9682E8072C400C53A29 /* ShapeScript.framework */; };
-		012B51B62E8093CD00D69BA4 /* Euclid.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0158D83E2E806BB600C53A29 /* Euclid.framework */; };
-		012B51B72E8093CD00D69BA4 /* LRUCache.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0158D8562E806BEE00C53A29 /* LRUCache.framework */; };
-		012B51B82E8093CD00D69BA4 /* SVGPath.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0158D84B2E806BCF00C53A29 /* SVGPath.framework */; };
+		012B51B62E8093CD00D69BA4 /* Euclid in Frameworks */ = {isa = PBXBuildFile; productRef = A71019000000000000000006 /* Euclid */; };
+		012B51B82E8093CD00D69BA4 /* SVGPath in Frameworks */ = {isa = PBXBuildFile; productRef = A71019000000000000000012 /* SVGPath */; };
 		012B51B92E80942200D69BA4 /* Examples in Resources */ = {isa = PBXBuildFile; fileRef = 01D435A22E807CBA008B915E /* Examples */; };
-		012B51BB2E8094B000D69BA4 /* LRUCache.framework in Copy Frameworks */ = {isa = PBXBuildFile; fileRef = 0158D8562E806BEE00C53A29 /* LRUCache.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
-		012B51BC2E8094B000D69BA4 /* SVGPath.framework in Copy Frameworks */ = {isa = PBXBuildFile; fileRef = 0158D84B2E806BCF00C53A29 /* SVGPath.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
-		012B51BD2E8094B000D69BA4 /* Euclid.framework in Copy Frameworks */ = {isa = PBXBuildFile; fileRef = 0158D83E2E806BB600C53A29 /* Euclid.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		012B51BE2E8094B000D69BA4 /* ShapeScript.framework in Copy Frameworks */ = {isa = PBXBuildFile; fileRef = 0158D9682E8072C400C53A29 /* ShapeScript.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		012B51C02E8094B000D69BA4 /* Help in Resources */ = {isa = PBXBuildFile; fileRef = 012B51BF2E8094B000D69BA4 /* Help */; };
 		012C01023034A00000B388D7 /* ShapeScript.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0158D9682E8072C400C53A29 /* ShapeScript.framework */; };
-		012C01033034A00000B388D7 /* Euclid.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0158D83E2E806BB600C53A29 /* Euclid.framework */; };
-		012C01043034A00000B388D7 /* LRUCache.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0158D8562E806BEE00C53A29 /* LRUCache.framework */; };
-		012C01053034A00000B388D7 /* SVGPath.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0158D84B2E806BCF00C53A29 /* SVGPath.framework */; };
+		012C01033034A00000B388D7 /* Euclid in Frameworks */ = {isa = PBXBuildFile; productRef = A71019000000000000000007 /* Euclid */; };
 		012C01063034A00000B388D7 /* ArgumentParser in Frameworks */ = {isa = PBXBuildFile; productRef = 012C01143034A00000B388D7 /* ArgumentParser */; };
 		0158D9712E8072C400C53A29 /* ShapeScript.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0158D9682E8072C400C53A29 /* ShapeScript.framework */; };
-		0158D9EF2E8072EA00C53A29 /* Euclid.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0158D83E2E806BB600C53A29 /* Euclid.framework */; };
-		0158D9F02E8072EA00C53A29 /* LRUCache.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0158D8562E806BEE00C53A29 /* LRUCache.framework */; };
-		0158D9F12E8072EA00C53A29 /* SVGPath.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0158D84B2E806BCF00C53A29 /* SVGPath.framework */; };
+		0158D9EF2E8072EA00C53A29 /* Euclid in Frameworks */ = {isa = PBXBuildFile; productRef = A71019000000000000000008 /* Euclid */; };
+		0158D9F02E8072EA00C53A29 /* LRUCache in Frameworks */ = {isa = PBXBuildFile; productRef = A71019000000000000000009 /* LRUCache */; };
+		0158D9F12E8072EA00C53A29 /* SVGPath in Frameworks */ = {isa = PBXBuildFile; productRef = A7101900000000000000000A /* SVGPath */; };
 		01D435982E807C1A008B915E /* ShapeScript.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0158D9682E8072C400C53A29 /* ShapeScript.framework */; };
-		01D435992E807C1A008B915E /* Euclid.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0158D83E2E806BB600C53A29 /* Euclid.framework */; };
-		01D4359A2E807C1A008B915E /* LRUCache.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0158D8562E806BEE00C53A29 /* LRUCache.framework */; };
-		01D4359B2E807C1A008B915E /* SVGPath.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0158D84B2E806BCF00C53A29 /* SVGPath.framework */; };
+		01D435992E807C1A008B915E /* Euclid in Frameworks */ = {isa = PBXBuildFile; productRef = A7101900000000000000000F /* Euclid */; };
+		01D4359B2E807C1A008B915E /* SVGPath in Frameworks */ = {isa = PBXBuildFile; productRef = A71019000000000000000013 /* SVGPath */; };
 		01D435A32E807CDD008B915E /* Examples in Resources */ = {isa = PBXBuildFile; fileRef = 01D435A22E807CBA008B915E /* Examples */; };
-		01D435A42E807CFB008B915E /* LRUCache.framework in Copy Frameworks */ = {isa = PBXBuildFile; fileRef = 0158D8562E806BEE00C53A29 /* LRUCache.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
-		01D435A52E807CFB008B915E /* SVGPath.framework in Copy Frameworks */ = {isa = PBXBuildFile; fileRef = 0158D84B2E806BCF00C53A29 /* SVGPath.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
-		01D435A62E807CFB008B915E /* Euclid.framework in Copy Frameworks */ = {isa = PBXBuildFile; fileRef = 0158D83E2E806BB600C53A29 /* Euclid.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		01D435A72E807CFB008B915E /* ShapeScript.framework in Copy Frameworks */ = {isa = PBXBuildFile; fileRef = 0158D9682E8072C400C53A29 /* ShapeScript.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		A71018000000000000000014 /* ShapeScript.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0158D9682E8072C400C53A29 /* ShapeScript.framework */; };
-		A71018000000000000000015 /* Euclid.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0158D83E2E806BB600C53A29 /* Euclid.framework */; };
-		A71018000000000000000016 /* LRUCache.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0158D8562E806BEE00C53A29 /* LRUCache.framework */; };
-		A71018000000000000000017 /* SVGPath.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0158D84B2E806BCF00C53A29 /* SVGPath.framework */; };
+		A71018000000000000000015 /* Euclid in Frameworks */ = {isa = PBXBuildFile; productRef = A71019000000000000000010 /* Euclid */; };
+		A7101900000000000000000C /* Euclid in Frameworks */ = {isa = PBXBuildFile; productRef = A7101900000000000000000B /* Euclid */; };
+		A7101900000000000000000E /* SVGPath in Frameworks */ = {isa = PBXBuildFile; productRef = A7101900000000000000000D /* SVGPath */; };
 		EADF1C4E2EE6EE200055F8D1 /* Quartz.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = EADF1C4D2EE6EE1F0055F8D1 /* Quartz.framework */; platformFilters = (macos, ); };
 		EADF1C5A2EE6EE200055F8D1 /* ShapeScript Viewer Preview.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = EADF1C4C2EE6EE1F0055F8D1 /* ShapeScript Viewer Preview.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		EADF1C762EE6F0E00055F8D1 /* ShapeScript.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0158D9682E8072C400C53A29 /* ShapeScript.framework */; };
-		EADF1C772EE6F0E00055F8D1 /* Euclid.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0158D83E2E806BB600C53A29 /* Euclid.framework */; };
-		EADF1C782EE6F0E00055F8D1 /* LRUCache.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0158D8562E806BEE00C53A29 /* LRUCache.framework */; };
-		EADF1C792EE6F0E00055F8D1 /* SVGPath.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0158D84B2E806BCF00C53A29 /* SVGPath.framework */; };
+		EADF1C772EE6F0E00055F8D1 /* Euclid in Frameworks */ = {isa = PBXBuildFile; productRef = A71019000000000000000011 /* Euclid */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -56,20 +43,6 @@
 			proxyType = 1;
 			remoteGlobalIDString = 0158D9672E8072C400C53A29;
 			remoteInfo = "ShapeScript Lib";
-		};
-		012B51B52FF0000000000001 /* PBXContainerItemProxy */ = {
-			isa = PBXContainerItemProxy;
-			containerPortal = 012B51B62FF0000000000001 /* ContextMenu.xcodeproj */;
-			proxyType = 2;
-			remoteGlobalIDString = 010000000000000000000008;
-			remoteInfo = ContextMenu;
-		};
-		012B51B82FF0000000000001 /* PBXContainerItemProxy */ = {
-			isa = PBXContainerItemProxy;
-			containerPortal = 012B51B62FF0000000000001 /* ContextMenu.xcodeproj */;
-			proxyType = 1;
-			remoteGlobalIDString = 01000000000000000000000D;
-			remoteInfo = ContextMenu;
 		};
 		012B51ED2E80989A00D69BA4 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
@@ -99,54 +72,12 @@
 			remoteGlobalIDString = 012B51112E80923400D69BA4;
 			remoteInfo = "Viewer (iOS)";
 		};
-		0158D83D2E806BB600C53A29 /* PBXContainerItemProxy */ = {
-			isa = PBXContainerItemProxy;
-			containerPortal = 0158D8362E806BB600C53A29 /* Euclid.xcodeproj */;
-			proxyType = 2;
-			remoteGlobalIDString = 016FAB2921BFE78100AF60DC;
-			remoteInfo = Euclid;
-		};
-		0158D84A2E806BCF00C53A29 /* PBXContainerItemProxy */ = {
-			isa = PBXContainerItemProxy;
-			containerPortal = 0158D8452E806BCF00C53A29 /* SVGPath.xcodeproj */;
-			proxyType = 2;
-			remoteGlobalIDString = 016FAB2921BFE78100AF60DC;
-			remoteInfo = SVGPath;
-		};
-		0158D8552E806BEE00C53A29 /* PBXContainerItemProxy */ = {
-			isa = PBXContainerItemProxy;
-			containerPortal = 0158D84F2E806BEE00C53A29 /* LRUCache.xcodeproj */;
-			proxyType = 2;
-			remoteGlobalIDString = 016FAB2921BFE78100AF60DC;
-			remoteInfo = LRUCache;
-		};
 		0158D9722E8072C400C53A29 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 0158D6BD2E80480900C53A29 /* Project object */;
 			proxyType = 1;
 			remoteGlobalIDString = 0158D9672E8072C400C53A29;
 			remoteInfo = ShapeScript;
-		};
-		0158D9E92E8072E000C53A29 /* PBXContainerItemProxy */ = {
-			isa = PBXContainerItemProxy;
-			containerPortal = 0158D84F2E806BEE00C53A29 /* LRUCache.xcodeproj */;
-			proxyType = 1;
-			remoteGlobalIDString = 016FAB2821BFE78100AF60DC;
-			remoteInfo = LRUCache;
-		};
-		0158D9EB2E8072E000C53A29 /* PBXContainerItemProxy */ = {
-			isa = PBXContainerItemProxy;
-			containerPortal = 0158D8452E806BCF00C53A29 /* SVGPath.xcodeproj */;
-			proxyType = 1;
-			remoteGlobalIDString = 016FAB2821BFE78100AF60DC;
-			remoteInfo = SVGPath;
-		};
-		0158D9ED2E8072E000C53A29 /* PBXContainerItemProxy */ = {
-			isa = PBXContainerItemProxy;
-			containerPortal = 0158D8362E806BB600C53A29 /* Euclid.xcodeproj */;
-			proxyType = 1;
-			remoteGlobalIDString = 016FAB2821BFE78100AF60DC;
-			remoteInfo = Euclid;
 		};
 		01D435962E807C0F008B915E /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
@@ -178,10 +109,6 @@
 			dstPath = "";
 			dstSubfolderSpec = 10;
 			files = (
-				012B51BB2E8094B000D69BA4 /* LRUCache.framework in Copy Frameworks */,
-				012B51BC2E8094B000D69BA4 /* SVGPath.framework in Copy Frameworks */,
-				012B51BD2E8094B000D69BA4 /* Euclid.framework in Copy Frameworks */,
-				012B51B42FF0000000000001 /* ContextMenu.framework in Copy Frameworks */,
 				012B51BE2E8094B000D69BA4 /* ShapeScript.framework in Copy Frameworks */,
 			);
 			name = "Copy Frameworks";
@@ -202,9 +129,6 @@
 			dstPath = "";
 			dstSubfolderSpec = 10;
 			files = (
-				01D435A42E807CFB008B915E /* LRUCache.framework in Copy Frameworks */,
-				01D435A52E807CFB008B915E /* SVGPath.framework in Copy Frameworks */,
-				01D435A62E807CFB008B915E /* Euclid.framework in Copy Frameworks */,
 				01D435A72E807CFB008B915E /* ShapeScript.framework in Copy Frameworks */,
 			);
 			name = "Copy Frameworks";
@@ -225,12 +149,8 @@
 
 /* Begin PBXFileReference section */
 		012B51122E80923400D69BA4 /* ShapeScript Viewer.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "ShapeScript Viewer.app"; sourceTree = BUILT_PRODUCTS_DIR; };
-		012B51B62FF0000000000001 /* ContextMenu.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; name = ContextMenu.xcodeproj; path = ContextMenu/ContextMenu.xcodeproj; sourceTree = "<group>"; };
 		012B51BF2E8094B000D69BA4 /* Help */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Help; path = Viewer/iOS/Help; sourceTree = SOURCE_ROOT; };
 		012B51E12E80984A00D69BA4 /* CLI */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.executable"; includeInIndex = 0; path = CLI; sourceTree = BUILT_PRODUCTS_DIR; };
-		0158D8362E806BB600C53A29 /* Euclid.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; name = Euclid.xcodeproj; path = Euclid/Euclid.xcodeproj; sourceTree = "<group>"; };
-		0158D8452E806BCF00C53A29 /* SVGPath.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; name = SVGPath.xcodeproj; path = SVGPath/SVGPath.xcodeproj; sourceTree = "<group>"; };
-		0158D84F2E806BEE00C53A29 /* LRUCache.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; name = LRUCache.xcodeproj; path = LRUCache/LRUCache.xcodeproj; sourceTree = "<group>"; };
 		0158D9682E8072C400C53A29 /* ShapeScript.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = ShapeScript.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		0158D9702E8072C400C53A29 /* ShapeScriptTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ShapeScriptTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		0158DA772E8077C700C53A29 /* ShapeScript Viewer.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "ShapeScript Viewer.app"; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -356,10 +276,9 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				012B51B62E8093CD00D69BA4 /* Euclid.framework in Frameworks */,
-				012B51B72E8093CD00D69BA4 /* LRUCache.framework in Frameworks */,
-				012B51B82E8093CD00D69BA4 /* SVGPath.framework in Frameworks */,
-				012B51B32FF0000000000001 /* ContextMenu.framework in Frameworks */,
+				012B51B62E8093CD00D69BA4 /* Euclid in Frameworks */,
+				012B51B82E8093CD00D69BA4 /* SVGPath in Frameworks */,
+				012B51B32FF0000000000001 /* ContextMenu in Frameworks */,
 				012B51B52E8093C100D69BA4 /* ShapeScript.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -370,9 +289,7 @@
 			files = (
 				012C01063034A00000B388D7 /* ArgumentParser in Frameworks */,
 				012C01023034A00000B388D7 /* ShapeScript.framework in Frameworks */,
-				012C01033034A00000B388D7 /* Euclid.framework in Frameworks */,
-				012C01043034A00000B388D7 /* LRUCache.framework in Frameworks */,
-				012C01053034A00000B388D7 /* SVGPath.framework in Frameworks */,
+				012C01033034A00000B388D7 /* Euclid in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -380,9 +297,9 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				0158D9EF2E8072EA00C53A29 /* Euclid.framework in Frameworks */,
-				0158D9F02E8072EA00C53A29 /* LRUCache.framework in Frameworks */,
-				0158D9F12E8072EA00C53A29 /* SVGPath.framework in Frameworks */,
+				0158D9EF2E8072EA00C53A29 /* Euclid in Frameworks */,
+				0158D9F02E8072EA00C53A29 /* LRUCache in Frameworks */,
+				0158D9F12E8072EA00C53A29 /* SVGPath in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -390,6 +307,8 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A7101900000000000000000C /* Euclid in Frameworks */,
+				A7101900000000000000000E /* SVGPath in Frameworks */,
 				0158D9712E8072C400C53A29 /* ShapeScript.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -399,9 +318,8 @@
 			buildActionMask = 2147483647;
 			files = (
 				01D435982E807C1A008B915E /* ShapeScript.framework in Frameworks */,
-				01D435992E807C1A008B915E /* Euclid.framework in Frameworks */,
-				01D4359A2E807C1A008B915E /* LRUCache.framework in Frameworks */,
-				01D4359B2E807C1A008B915E /* SVGPath.framework in Frameworks */,
+				01D435992E807C1A008B915E /* Euclid in Frameworks */,
+				01D4359B2E807C1A008B915E /* SVGPath in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -410,9 +328,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				A71018000000000000000014 /* ShapeScript.framework in Frameworks */,
-				A71018000000000000000015 /* Euclid.framework in Frameworks */,
-				A71018000000000000000016 /* LRUCache.framework in Frameworks */,
-				A71018000000000000000017 /* SVGPath.framework in Frameworks */,
+				A71018000000000000000015 /* Euclid in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -421,9 +337,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				EADF1C762EE6F0E00055F8D1 /* ShapeScript.framework in Frameworks */,
-				EADF1C772EE6F0E00055F8D1 /* Euclid.framework in Frameworks */,
-				EADF1C782EE6F0E00055F8D1 /* LRUCache.framework in Frameworks */,
-				EADF1C792EE6F0E00055F8D1 /* SVGPath.framework in Frameworks */,
+				EADF1C772EE6F0E00055F8D1 /* Euclid in Frameworks */,
 				EADF1C4E2EE6EE200055F8D1 /* Quartz.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -431,14 +345,6 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
-		012B51B92FF0000000000001 /* Products */ = {
-			isa = PBXGroup;
-			children = (
-				012B51B72FF0000000000005 /* ContextMenu.framework */,
-			);
-			name = Products;
-			sourceTree = "<group>";
-		};
 		012B51C22E8094C000D69BA4 /* Generated Resources */ = {
 			isa = PBXGroup;
 			children = (
@@ -477,37 +383,9 @@
 		0158D8352E806BB500C53A29 /* Frameworks */ = {
 			isa = PBXGroup;
 			children = (
-				0158D84F2E806BEE00C53A29 /* LRUCache.xcodeproj */,
-				0158D8452E806BCF00C53A29 /* SVGPath.xcodeproj */,
-				0158D8362E806BB600C53A29 /* Euclid.xcodeproj */,
-				012B51B62FF0000000000001 /* ContextMenu.xcodeproj */,
 				EADF1C4D2EE6EE1F0055F8D1 /* Quartz.framework */,
 			);
 			name = Frameworks;
-			sourceTree = "<group>";
-		};
-		0158D8372E806BB600C53A29 /* Products */ = {
-			isa = PBXGroup;
-			children = (
-				0158D83E2E806BB600C53A29 /* Euclid.framework */,
-			);
-			name = Products;
-			sourceTree = "<group>";
-		};
-		0158D8462E806BCF00C53A29 /* Products */ = {
-			isa = PBXGroup;
-			children = (
-				0158D84B2E806BCF00C53A29 /* SVGPath.framework */,
-			);
-			name = Products;
-			sourceTree = "<group>";
-		};
-		0158D8502E806BEE00C53A29 /* Products */ = {
-			isa = PBXGroup;
-			children = (
-				0158D8562E806BEE00C53A29 /* LRUCache.framework */,
-			);
-			name = Products;
 			sourceTree = "<group>";
 		};
 		0158DB302E80783500C53A29 /* Viewer */ = {
@@ -550,7 +428,6 @@
 			);
 			dependencies = (
 				012B51B42E8093A600D69BA4 /* PBXTargetDependency */,
-				012B51BA2FF0000000000001 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				0195F9222FEBAF0200E772D9 /* Shared */,
@@ -558,6 +435,9 @@
 			);
 			name = "Viewer (iOS)";
 			packageProductDependencies = (
+				A71019000000000000000005 /* ContextMenu */,
+				A71019000000000000000006 /* Euclid */,
+				A71019000000000000000012 /* SVGPath */,
 			);
 			productName = Viewer;
 			productReference = 012B51122E80923400D69BA4 /* ShapeScript Viewer.app */;
@@ -581,6 +461,8 @@
 			);
 			name = CLI;
 			packageProductDependencies = (
+				012C01143034A00000B388D7 /* ArgumentParser */,
+				A71019000000000000000007 /* Euclid */,
 			);
 			productName = CLI;
 			productReference = 012B51E12E80984A00D69BA4 /* CLI */;
@@ -599,15 +481,15 @@
 			buildRules = (
 			);
 			dependencies = (
-				0158D9EA2E8072E000C53A29 /* PBXTargetDependency */,
-				0158D9EC2E8072E000C53A29 /* PBXTargetDependency */,
-				0158D9EE2E8072E000C53A29 /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				0158D9692E8072C400C53A29 /* ShapeScript */,
 			);
 			name = "ShapeScript Lib";
 			packageProductDependencies = (
+				A71019000000000000000008 /* Euclid */,
+				A71019000000000000000009 /* LRUCache */,
+				A7101900000000000000000A /* SVGPath */,
 			);
 			productName = ShapeScript;
 			productReference = 0158D9682E8072C400C53A29 /* ShapeScript.framework */;
@@ -633,6 +515,8 @@
 			);
 			name = ShapeScriptTests;
 			packageProductDependencies = (
+				A7101900000000000000000B /* Euclid */,
+				A7101900000000000000000D /* SVGPath */,
 			);
 			productName = ShapeScriptTests;
 			productReference = 0158D9702E8072C400C53A29 /* ShapeScriptTests.xctest */;
@@ -661,6 +545,8 @@
 			);
 			name = "Viewer (Mac)";
 			packageProductDependencies = (
+				A7101900000000000000000F /* Euclid */,
+				A71019000000000000000013 /* SVGPath */,
 			);
 			productName = Viewer;
 			productReference = 0158DA772E8077C700C53A29 /* ShapeScript Viewer.app */;
@@ -707,6 +593,7 @@
 			);
 			name = "Preview (Mac)";
 			packageProductDependencies = (
+				A71019000000000000000011 /* Euclid */,
 			);
 			productName = Preview;
 			productReference = EADF1C4C2EE6EE1F0055F8D1 /* ShapeScript Viewer Preview.appex */;
@@ -753,28 +640,14 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				012C01153034A00000B388D7 /* XCRemoteSwiftPackageReference "swift-argument-parser" */,
+				A71019000000000000000001 /* XCRemoteSwiftPackageReference "ContextMenu" */,
+				A71019000000000000000014 /* XCRemoteSwiftPackageReference "Euclid" */,
+				A71019000000000000000003 /* XCRemoteSwiftPackageReference "LRUCache" */,
+				A71019000000000000000004 /* XCRemoteSwiftPackageReference "SVGPath" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 0158D6C62E80480900C53A29 /* Products */;
 			projectDirPath = "";
-			projectReferences = (
-				{
-					ProductGroup = 012B51B92FF0000000000001 /* Products */;
-					ProjectRef = 012B51B62FF0000000000001 /* ContextMenu.xcodeproj */;
-				},
-				{
-					ProductGroup = 0158D8372E806BB600C53A29 /* Products */;
-					ProjectRef = 0158D8362E806BB600C53A29 /* Euclid.xcodeproj */;
-				},
-				{
-					ProductGroup = 0158D8502E806BEE00C53A29 /* Products */;
-					ProjectRef = 0158D84F2E806BEE00C53A29 /* LRUCache.xcodeproj */;
-				},
-				{
-					ProductGroup = 0158D8462E806BCF00C53A29 /* Products */;
-					ProjectRef = 0158D8452E806BCF00C53A29 /* SVGPath.xcodeproj */;
-				},
-			);
 			projectRoot = "";
 			targets = (
 				0158D9672E8072C400C53A29 /* ShapeScript Lib */,
@@ -787,37 +660,6 @@
 			);
 		};
 /* End PBXProject section */
-
-/* Begin PBXReferenceProxy section */
-		012B51B72FF0000000000005 /* ContextMenu.framework */ = {
-			isa = PBXReferenceProxy;
-			fileType = wrapper.framework;
-			path = ContextMenu.framework;
-			remoteRef = 012B51B52FF0000000000001 /* PBXContainerItemProxy */;
-			sourceTree = BUILT_PRODUCTS_DIR;
-		};
-		0158D83E2E806BB600C53A29 /* Euclid.framework */ = {
-			isa = PBXReferenceProxy;
-			fileType = wrapper.framework;
-			path = Euclid.framework;
-			remoteRef = 0158D83D2E806BB600C53A29 /* PBXContainerItemProxy */;
-			sourceTree = BUILT_PRODUCTS_DIR;
-		};
-		0158D84B2E806BCF00C53A29 /* SVGPath.framework */ = {
-			isa = PBXReferenceProxy;
-			fileType = wrapper.framework;
-			path = SVGPath.framework;
-			remoteRef = 0158D84A2E806BCF00C53A29 /* PBXContainerItemProxy */;
-			sourceTree = BUILT_PRODUCTS_DIR;
-		};
-		0158D8562E806BEE00C53A29 /* LRUCache.framework */ = {
-			isa = PBXReferenceProxy;
-			fileType = wrapper.framework;
-			path = LRUCache.framework;
-			remoteRef = 0158D8552E806BEE00C53A29 /* PBXContainerItemProxy */;
-			sourceTree = BUILT_PRODUCTS_DIR;
-		};
-/* End PBXReferenceProxy section */
 
 /* Begin PBXResourcesBuildPhase section */
 		012B51102E80923400D69BA4 /* Resources */ = {
@@ -1004,11 +846,6 @@
 			target = 0158D9672E8072C400C53A29 /* ShapeScript Lib */;
 			targetProxy = 012B51B32E8093A600D69BA4 /* PBXContainerItemProxy */;
 		};
-		012B51BA2FF0000000000001 /* PBXTargetDependency */ = {
-			isa = PBXTargetDependency;
-			name = ContextMenu;
-			targetProxy = 012B51B82FF0000000000001 /* PBXContainerItemProxy */;
-		};
 		012B51EE2E80989A00D69BA4 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = 0158D9672E8072C400C53A29 /* ShapeScript Lib */;
@@ -1026,21 +863,6 @@
 			isa = PBXTargetDependency;
 			target = 0158D9672E8072C400C53A29 /* ShapeScript Lib */;
 			targetProxy = 0158D9722E8072C400C53A29 /* PBXContainerItemProxy */;
-		};
-		0158D9EA2E8072E000C53A29 /* PBXTargetDependency */ = {
-			isa = PBXTargetDependency;
-			name = LRUCache;
-			targetProxy = 0158D9E92E8072E000C53A29 /* PBXContainerItemProxy */;
-		};
-		0158D9EC2E8072E000C53A29 /* PBXTargetDependency */ = {
-			isa = PBXTargetDependency;
-			name = SVGPath;
-			targetProxy = 0158D9EB2E8072E000C53A29 /* PBXContainerItemProxy */;
-		};
-		0158D9EE2E8072E000C53A29 /* PBXTargetDependency */ = {
-			isa = PBXTargetDependency;
-			name = Euclid;
-			targetProxy = 0158D9ED2E8072E000C53A29 /* PBXContainerItemProxy */;
 		};
 		01D435972E807C0F008B915E /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
@@ -2066,6 +1888,38 @@
 				minimumVersion = 1.5.0;
 			};
 		};
+		A71019000000000000000001 /* XCRemoteSwiftPackageReference "ContextMenu" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/nicklockwood/ContextMenu.git";
+			requirement = {
+				kind = upToNextMinorVersion;
+				minimumVersion = 1.0.1;
+			};
+		};
+		A71019000000000000000003 /* XCRemoteSwiftPackageReference "LRUCache" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/nicklockwood/LRUCache.git";
+			requirement = {
+				kind = upToNextMinorVersion;
+				minimumVersion = 1.3.0;
+			};
+		};
+		A71019000000000000000004 /* XCRemoteSwiftPackageReference "SVGPath" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/nicklockwood/SVGPath.git";
+			requirement = {
+				kind = upToNextMinorVersion;
+				minimumVersion = 1.3.1;
+			};
+		};
+		A71019000000000000000014 /* XCRemoteSwiftPackageReference "Euclid" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/nicklockwood/Euclid.git";
+			requirement = {
+				kind = upToNextMinorVersion;
+				minimumVersion = 0.10.13;
+			};
+		};
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -2073,6 +1927,71 @@
 			isa = XCSwiftPackageProductDependency;
 			package = 012C01153034A00000B388D7 /* XCRemoteSwiftPackageReference "swift-argument-parser" */;
 			productName = ArgumentParser;
+		};
+		A71019000000000000000005 /* ContextMenu */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A71019000000000000000001 /* XCRemoteSwiftPackageReference "ContextMenu" */;
+			productName = ContextMenu;
+		};
+		A71019000000000000000006 /* Euclid */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A71019000000000000000014 /* XCRemoteSwiftPackageReference "Euclid" */;
+			productName = Euclid;
+		};
+		A71019000000000000000007 /* Euclid */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A71019000000000000000014 /* XCRemoteSwiftPackageReference "Euclid" */;
+			productName = Euclid;
+		};
+		A71019000000000000000008 /* Euclid */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A71019000000000000000014 /* XCRemoteSwiftPackageReference "Euclid" */;
+			productName = Euclid;
+		};
+		A71019000000000000000009 /* LRUCache */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A71019000000000000000003 /* XCRemoteSwiftPackageReference "LRUCache" */;
+			productName = LRUCache;
+		};
+		A7101900000000000000000A /* SVGPath */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A71019000000000000000004 /* XCRemoteSwiftPackageReference "SVGPath" */;
+			productName = SVGPath;
+		};
+		A7101900000000000000000B /* Euclid */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A71019000000000000000014 /* XCRemoteSwiftPackageReference "Euclid" */;
+			productName = Euclid;
+		};
+		A7101900000000000000000D /* SVGPath */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A71019000000000000000004 /* XCRemoteSwiftPackageReference "SVGPath" */;
+			productName = SVGPath;
+		};
+		A7101900000000000000000F /* Euclid */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A71019000000000000000014 /* XCRemoteSwiftPackageReference "Euclid" */;
+			productName = Euclid;
+		};
+		A71019000000000000000010 /* Euclid */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A71019000000000000000014 /* XCRemoteSwiftPackageReference "Euclid" */;
+			productName = Euclid;
+		};
+		A71019000000000000000011 /* Euclid */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A71019000000000000000014 /* XCRemoteSwiftPackageReference "Euclid" */;
+			productName = Euclid;
+		};
+		A71019000000000000000012 /* SVGPath */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A71019000000000000000004 /* XCRemoteSwiftPackageReference "SVGPath" */;
+			productName = SVGPath;
+		};
+		A71019000000000000000013 /* SVGPath */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A71019000000000000000004 /* XCRemoteSwiftPackageReference "SVGPath" */;
+			productName = SVGPath;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};
