@@ -100,6 +100,51 @@ final class MemberTests: XCTestCase {
 
     // MARK: member access
 
+    func testScalarFinitenessMember() throws {
+        let program = """
+        define angle pi / 2
+        define heading rotation(0.5)
+        print (42).isFinite
+        print infinity.isFinite
+        print (-infinity).isFinite
+        print (0 / 0).isFinite
+        print angle.isFinite
+        print (angle / 0).isFinite
+        print heading.roll.isFinite
+        """
+        let delegate = TestDelegate()
+        _ = try evaluate(parse(program), delegate: delegate)
+        XCTAssertEqual(delegate.log, [true, false, false, false, true, false, true])
+    }
+
+    func testCompoundFinitenessMember() throws {
+        let program = """
+        print (1 2 3 4).isFinite
+        print (1 2 infinity 4).isFinite
+        define values for i in 1 to 2 { i / 0 }
+        print values.isFinite
+        cube {
+            print position.isFinite
+            print size.isFinite
+        }
+        """
+        let delegate = TestDelegate()
+        _ = try evaluate(parse(program), delegate: delegate)
+        XCTAssertEqual(delegate.log, [true, false, false, true, true])
+    }
+
+    func testFinitenessMemberRequiresNumericValues() {
+        for program in ["print \"text\".isFinite", "print red.isFinite", "print (1 \"text\").isFinite"] {
+            XCTAssertThrowsError(try evaluate(parse(program), delegate: nil), program) { error in
+                guard let error = error as? RuntimeError,
+                      case .unknownMember("isFinite", _, _) = error.type
+                else {
+                    return XCTFail("Expected an unknown member error for \(program)")
+                }
+            }
+        }
+    }
+
     func testTupleVectorLookup() {
         let program = "print (1 0).x"
         let delegate = TestDelegate()

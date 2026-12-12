@@ -100,7 +100,15 @@ print min(42 limit) // prints 42
 print -limit // prints -infinity
 ```
 
-Geometry settings such as `size`, `position` and `orientation` require finite values. To check a numeric result before using it in geometry, use `abs(value) < infinity`.
+Geometry settings such as `size`, `position` and `orientation` require finite values. You can check a numeric result with its `isFinite` member before using it in geometry. The member returns `false` for positive infinity, negative infinity and NaN (the result of an operation like `0 / 0`).
+
+```swift
+print (42).isFinite // prints true
+print (1 / 0).isFinite // prints false
+print (1 2 infinity).isFinite // prints false
+```
+
+The `isFinite` member is available on numbers, angles, vectors, sizes, and numeric tuples and lists. For a value with multiple components, every component must be finite.
 
 ## Linear Algebra
 

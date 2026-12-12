@@ -712,30 +712,6 @@ extension ValueType {
         }
     }
 
-    fileprivate var memberProperties: MemberProperties {
-        switch self {
-        case let .constrained(type, _): type.memberProperties
-        case .vector: .vector
-        case .size: .size
-        case .rotation: .rotation
-        case .color: .color
-        case .texture: .texture
-        case .material: .material
-        case .range, .partialRange: .range
-        case .mesh: .mesh
-        case .path: .path
-        case .polygon: .polygon
-        case .point: .point
-        case .bounds: .bounds
-        case .string: .string
-        case .font: .font
-        case .text: .text
-        case .boolean, .number, .radians, .halfturns,
-             .object, .union, .tuple, .list, .any:
-            [:]
-        }
-    }
-
     private var memberwiseConstructors: [MemberwiseConstructor] {
         switch self {
         case .vector: [.vector]
@@ -759,6 +735,9 @@ extension ValueType {
     }
 
     private func _memberType(_ name: String) -> ValueType? {
+        if name == "isFinite", supportsFiniteness {
+            return .boolean
+        }
         switch self {
         case let .constrained(type, _):
             return type.memberType(name)
@@ -802,6 +781,49 @@ extension ValueType {
         .merging(["color": .optional(.color)]) { _, rhs in rhs }
 }
 
+private extension ValueType {
+    var memberProperties: MemberProperties {
+        switch self {
+        case let .constrained(type, _): type.memberProperties
+        case .vector: .vector
+        case .size: .size
+        case .rotation: .rotation
+        case .color: .color
+        case .texture: .texture
+        case .material: .material
+        case .range, .partialRange: .range
+        case .mesh: .mesh
+        case .path: .path
+        case .polygon: .polygon
+        case .point: .point
+        case .bounds: .bounds
+        case .string: .string
+        case .font: .font
+        case .text: .text
+        case .boolean, .number, .radians, .halfturns,
+             .object, .union, .tuple, .list, .any:
+            [:]
+        }
+    }
+
+    var supportsFiniteness: Bool {
+        let components: [ValueType]
+        switch self {
+        case .number, .radians, .halfturns, .vector, .size:
+            return true
+        case let .constrained(type, _):
+            return type.supportsFiniteness
+        case let .tuple(types):
+            components = types
+        case let .list(type):
+            components = [type]
+        default:
+            return false
+        }
+        return !components.isEmpty && components.allSatisfy { !$0.isOptional && $0.isSubtype(of: .numberOrAngle) }
+    }
+}
+
 private func _merge<T>(_ dictionaries: [String: T]...) -> [String: T] {
     var result = [String: T]()
     for dictionary in dictionaries {
@@ -820,6 +842,14 @@ private extension [String] {
 
 extension Value {
     var members: [String] {
+        var names = baseMembers
+        if type.supportsFiniteness {
+            names.appendUnique(contentsOf: ["isFinite"])
+        }
+        return names
+    }
+
+    private var baseMembers: [String] {
         switch self {
         case let .list(values):
             var members = Array(String.ordinals(upTo: values.count))
@@ -910,6 +940,9 @@ extension Value {
     }
 
     private func _member(_ name: String, _ isCancelled: @escaping CancellationHandler) -> Value? {
+        if name == "isFinite", type.supportsFiniteness {
+            return .boolean(isFinite)
+        }
         switch self {
         case let .list(values):
             switch name {
