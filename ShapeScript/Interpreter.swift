@@ -1166,14 +1166,13 @@ private func evaluateBlockParameters(
     }
     for (j, child) in children {
         let argumentRange = j < parameters.count ? parameters[j].range : range
-        guard child.isFinite else {
-            throw RuntimeError(.nonFiniteValue, at: argumentRange)
-        }
         let sourceIndex = childContext.sourceIndex
         childContext.sourceIndex = argumentRange.lowerBound
         defer { childContext.sourceIndex = sourceIndex }
         do {
             try childContext.addValue(child)
+        } catch let error as RuntimeErrorType where error == .nonFiniteValue {
+            throw RuntimeError(error, at: argumentRange)
         } catch {
             throw RuntimeError(
                 .typeMismatch(
@@ -1205,11 +1204,7 @@ private func evaluateParameter(
             at: range.upperBound ..< range.upperBound
         )
     }
-    let value = try parameter.evaluate(as: type, for: identifier.name, in: context)
-    guard value.isFinite else {
-        throw RuntimeError(.nonFiniteValue, at: parameter.range)
-    }
-    return value
+    return try parameter.evaluate(as: type, for: identifier.name, in: context)
 }
 
 extension Definition {
@@ -1331,9 +1326,6 @@ extension EvaluationContext {
     }
 
     func addValue(_ value: Value) throws {
-        guard value.isFinite else {
-            throw RuntimeErrorType.nonFiniteValue
-        }
         if case let .list(values) = value, state.childTypes != .any,
            !(ValueType.point.isSubtype(of: state.childTypes) && value.isConvertible(to: .point))
         {
@@ -1374,12 +1366,12 @@ extension EvaluationContext {
             }
             return
         }
-        func valueForAdding(_ value: Value, _ childTransform: Transform) -> Value? {
+        func valueForAdding(_ value: Value, _ childTransform: Transform) throws -> Value? {
             switch value {
             case let .list(values):
-                return .list(values.compactMap { valueForAdding($0, childTransform) })
+                return try .list(values.compactMap { try valueForAdding($0, childTransform) })
             case let .tuple(values):
-                let values = values.compactMap { valueForAdding($0, childTransform) }
+                let values = try values.compactMap { try valueForAdding($0, childTransform) }
                 return values.isEmpty ? nil : .tuple(values)
             case let .mesh(m):
                 return .mesh(m.transformed(by: childTransform))
@@ -1387,13 +1379,17 @@ extension EvaluationContext {
                 return .vector(v.transformed(by: childTransform))
             case let .point(point, detail):
                 let detail = detail ?? (capturesPointDetail && point.isCurved ? state.detail : nil)
-                return .point(point.transformed(by: childTransform), detail: detail)
+                let point = point.transformed(by: childTransform)
+                guard point.position.isFinite else { throw RuntimeErrorType.nonFiniteValue }
+                return .point(point, detail: detail)
             case let .polygon(p):
                 return .polygon(p.transformed(by: childTransform).vertexColorsToMaterial(material: state.material))
             case let .path(path):
                 return .path(path.transformed(by: childTransform))
             case let .pretransformed(value):
-                return valueForAdding(value, .identity)
+                return try valueForAdding(value, .identity)
+            case .text where !value.isFinite:
+                throw RuntimeErrorType.nonFiniteValue
             case _ where state.childTypes.subtypes.contains(.text):
                 return .text(TextValue(
                     string: value.stringValue,
@@ -1406,7 +1402,7 @@ extension EvaluationContext {
                 return value
             }
         }
-        valueForAdding(value, state.childTransform).map {
+        try valueForAdding(value, state.childTransform).map {
             if case let .mesh(geometry) = $0 {
                 geometry.gatherNamedObjects(&namedObjects)
             }
@@ -1505,12 +1501,7 @@ extension Statement {
                 return nil
             }() {
                 return try context.define(name, as: .option(
-                    evaluateParameter(
-                        parameter,
-                        as: type,
-                        for: identifier,
-                        in: context
-                    )
+                    evaluateParameter(parameter, as: type, for: identifier, in: context)
                 ))
             }
             let symbol = context.symbol(for: name).map { parameter == nil ? $0.getter : $0.setter }
@@ -1672,9 +1663,6 @@ private extension Statement {
             for: identifier,
             in: context
         )
-        guard value.isFinite else {
-            throw RuntimeError(.nonFiniteValue, at: identifier.range)
-        }
         context.define(identifier.name, as: .option(value))
     }
 
@@ -1936,15 +1924,12 @@ extension Expression {
                 return value
             }
         case let .infix(lhs, .to, rhs):
-            let start = try lhs.evaluate(as: .number, for: "to", index: 0, in: context)
-            let end = try rhs.evaluate(as: .number, for: "to", index: 1, in: context)
+            let start = try lhs.evaluate(as: .finite(.number), for: "to", index: 0, in: context)
+            let end = try rhs.evaluate(as: .finite(.number), for: "to", index: 1, in: context)
             return .range(RangeValue(from: start.doubleValue, to: end.doubleValue))
         case let .infix(lhs, .step, rhs):
             let source = try lhs.evaluate(in: context).unwrapped(recursive: true)
-            let step = try rhs.evaluate(as: .number, for: "step", index: 1, in: context).doubleValue
-            guard step.isFinite else {
-                throw RuntimeError(.nonFiniteValue, at: rhs.range)
-            }
+            let step = try rhs.evaluate(as: .finite(.number), for: "step", index: 1, in: context).doubleValue
             guard step != 0 else {
                 throw RuntimeError(.custom("Step value must be nonzero"), at: rhs.range)
             }
@@ -2123,13 +2108,16 @@ extension Expression {
                 switch lhs {
                 case let .rotation(rotation):
                     let rhs = try doubleValue(for: rhs, at: 1)
-                    return .rotation(rotation * fn(1, rhs))
+                    let factor = fn(1, rhs)
+                    guard factor.isFinite else { throw RuntimeError(.nonFiniteValue, at: range) }
+                    return .rotation(rotation * factor)
                 case let .texture(texture):
                     guard let texture else {
                         return .texture(nil)
                     }
                     let rhs = try doubleValue(for: rhs)
-                    return .texture(texture.withIntensity(fn(texture.intensity, rhs)))
+                    let result = Value.texture(texture.withIntensity(fn(texture.intensity, rhs)))
+                    return try RuntimeError.wrap(result.validatingIntrinsicFiniteness(), at: range)
                 default:
                     let rhs = try numberOrVectorValue(for: rhs, at: 1)
                     return apply(lhs, rhs, fn)
@@ -2180,12 +2168,11 @@ extension Expression {
         case let .subscript(lhs, rhs):
             let originalValue = try lhs.evaluate(in: context)
             let value = originalValue.materializedPathValue
-            let indexType = ValueType.union([.number, .range, .partialRange, .string])
+            let indexType = ValueType.finite(.union([.number, .range, .partialRange, .string]))
             let index = try rhs.evaluate(as: indexType, for: "index", in: context)
             if case let .path(path) = value.unwrapped(recursive: true).unpretransformed() {
                 switch index {
                 case let .number(distance):
-                    guard distance.isFinite else { throw RuntimeError(.nonFiniteValue, at: rhs.range) }
                     guard let point = path.interpolatedPoint(at: distance) else {
                         throw RuntimeError(.invalidIndex(distance, range: 0 ..< 0), at: rhs.range)
                     }
@@ -2194,7 +2181,6 @@ extension Expression {
                     }
                     return .point(point)
                 case let .range(range):
-                    guard range.isFinite else { throw RuntimeError(.nonFiniteValue, at: rhs.range) }
                     let result = Value.path(path.interpolated(
                         from: range.start, to: range.end, step: range.step, isCancelled: context.isCancelled
                     ))
@@ -2351,6 +2337,10 @@ extension Expression {
         index: Int = -1,
         in context: EvaluationContext
     ) throws -> Value {
+        if case let .finite(type) = type {
+            let value = try evaluate(as: type, for: name, index: index, in: context)
+            return try RuntimeError.wrap(value.finiteValue, at: range)
+        }
         let oldChildTypes = context.state.childTypes
         defer { context.state.childTypes = oldChildTypes }
         switch self.type {

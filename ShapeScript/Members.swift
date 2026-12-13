@@ -657,21 +657,19 @@ private extension MemberwiseConstructor {
                 "Rotation initializer cannot mix roll/yaw/pitch with axis/angle"
             )
         }
-        guard let rotation = Rotation(
-            axis: values["axis"]?.vectorValue ?? .unitZ,
-            angle: values["angle"]?.angleValue ?? .zero
-        ) else {
+        let axis = values["axis"]?.vectorValue ?? .unitZ
+        let angle = try values["angle"]?.angleValue ?? .zero
+        guard let rotation = Rotation(axis: axis, angle: angle) else {
             throw RuntimeErrorType.zeroAxisVector
         }
         return .rotation(rotation)
     }
 
     static let rotationEuler = MemberwiseConstructor { values in
-        .rotation(.init(
-            roll: values["roll"]?.angleValue ?? .zero,
-            yaw: values["yaw"]?.angleValue ?? .zero,
-            pitch: values["pitch"]?.angleValue ?? .zero
-        ))
+        let roll = try values["roll"]?.angleValue ?? .zero
+        let yaw = try values["yaw"]?.angleValue ?? .zero
+        let pitch = try values["pitch"]?.angleValue ?? .zero
+        return .rotation(.init(roll: roll, yaw: yaw, pitch: pitch))
     }
 }
 
@@ -681,17 +679,27 @@ extension ValueType {
     func instance(with values: [String: Value]) throws -> Value? {
         switch self {
         case .object:
-            .object(values)
+            return .object(values)
+        case let .finite(type):
+            return try type.instance(with: values)?.finiteValue
         default:
-            try memberwiseConstructors.first { $0.isSelected(values) }?.make(values)
+            guard let constructor = memberwiseConstructors.first(where: { $0.isSelected(values) }) else {
+                return nil
+            }
+            guard values.values.allSatisfy(\.isFinite) else { throw RuntimeErrorType.nonFiniteValue }
+            return try constructor.make(values)?.validatingIntrinsicFiniteness()
         }
     }
 
     var memberTypes: [String: ValueType] {
         switch self {
+        case let .finite(type):
+            type.memberTypes.mapValues { .finite($0) }
         case let .object(members):
             members
-        case .material, .color, .rotation, .mesh, .polygon, .point, .range, .partialRange:
+        case .color:
+            memberProperties.mapValues { .finite($0.type) }
+        case .material, .rotation, .mesh, .polygon, .point, .range, .partialRange:
             memberProperties.mapValues(\.type)
         case .texture, .boolean, .font, .number, .radians, .halfturns,
              .vector, .size, .string, .text, .path,
@@ -704,6 +712,7 @@ extension ValueType {
 
     fileprivate var memberProperties: MemberProperties {
         switch self {
+        case let .finite(type): type.memberProperties
         case .vector: .vector
         case .size: .size
         case .rotation: .rotation
@@ -736,7 +745,7 @@ extension ValueType {
         case .material: [.material]
         case .color: [.colorHSB, .colorRGB]
         case .rotation: [.rotationAxisAngle, .rotationEuler]
-        case .texture, .boolean, .font, .number, .radians, .halfturns,
+        case .finite, .texture, .boolean, .font, .number, .radians, .halfturns,
              .string, .text, .bounds, .range, .partialRange,
              .object, .union, .tuple, .list, .any:
             []
@@ -749,6 +758,8 @@ extension ValueType {
 
     private func _memberType(_ name: String) -> ValueType? {
         switch self {
+        case let .finite(type):
+            return type.memberType(name)
         case let .list(type):
             if name.isOrdinal || name == "last" { return type }
             if name == "allButFirst" || name == "allButLast" { return self }
@@ -764,7 +775,9 @@ extension ValueType {
         case let .union(types):
             let types = Set(types.compactMap { $0.memberType(name) })
             return types.isEmpty ? nil : ValueType.union(types).simplified()
-        case .color, .texture, .material, .boolean, .font, .number, .radians, .halfturns,
+        case .color:
+            return memberProperties[name]?.type
+        case .texture, .material, .boolean, .font, .number, .radians, .halfturns,
              .vector, .size, .rotation, .string, .text, .path, .mesh, .polygon, .point,
              .range, .partialRange, .bounds, .object:
             return memberTypes[name]

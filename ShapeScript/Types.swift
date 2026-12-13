@@ -37,6 +37,7 @@ enum ValueType: Hashable, Sendable {
     indirect case tuple([ValueType])
     indirect case list(ValueType)
     indirect case object([String: ValueType])
+    indirect case finite(ValueType)
 }
 
 extension ValueType: Comparable {
@@ -67,6 +68,7 @@ extension ValueType: Comparable {
         case .object: 22
         case .material: 23
         case .partialRange: 24
+        case .finite: 25
         }
     }
 
@@ -82,14 +84,14 @@ extension ValueType: Comparable {
                 return lhs < rhs
             }
             return lhs.count < rhs.count
-        case let (.list(lhs), .list(rhs)):
+        case let (.list(lhs), .list(rhs)), let (.finite(lhs), .finite(rhs)):
             return lhs < rhs
         case let (lhs, rhs):
             switch lhs {
             case .any, .color, .texture, .material, .boolean, .font, .number,
                  .radians, .halfturns, .vector, .size, .rotation, .string, .text,
                  .path, .mesh, .polygon, .point, .range, .partialRange, .bounds,
-                 .union, .tuple, .list, .object:
+                 .union, .tuple, .list, .object, .finite:
                 return lhs.sortIndex < rhs.sortIndex
             }
         }
@@ -102,7 +104,7 @@ extension ValueType {
     static let anyObject: ValueType = .object(["*": .any])
     static let numberPair: ValueType = .tuple([.number, .number])
     static let colorOrTexture: ValueType = .union([.color, .texture])
-    static let numberOrTexture: ValueType = .union([.number, .texture])
+    static let numberOrTexture: ValueType = .union([.finite(.number), .texture])
     static let numberOrAngle: ValueType = .union([.number, .radians, .halfturns])
     static let numberOrVector: ValueType = numberOrAngle.union(.list(numberOrAngle))
     static let additiveOperand: ValueType = numberOrVector.union(.point)
@@ -112,14 +114,27 @@ extension ValueType {
     }
 
     var isOptional: Bool {
-        subtypes.contains(.void)
+        if case let .finite(type) = self { return type.isOptional }
+        return subtypes.contains(.void)
     }
 
     var nonOptional: ValueType {
+        if case let .finite(type) = self { return .finite(type.nonOptional) }
         guard case let .union(types) = self, types.contains(.void) else {
             return self
         }
         return Self.union(types.subtracting([.void])).simplified()
+    }
+
+    var unconstrained: ValueType {
+        switch self {
+        case let .finite(type): type.unconstrained
+        case let .list(type): .list(type.unconstrained)
+        case let .tuple(types): .tuple(types.map(\.unconstrained))
+        case let .union(types): .union(Set(types.map(\.unconstrained))).simplified()
+        case let .object(types): .object(types.mapValues(\.unconstrained))
+        default: self
+        }
     }
 
     var subtypes: Set<ValueType> {
@@ -140,6 +155,8 @@ extension ValueType {
             .list(type.preservingAngleUnits)
         case let .union(types):
             Self.union(Set(types.map(\.preservingAngleUnits))).simplified()
+        case let .finite(type):
+            .finite(type.preservingAngleUnits)
         default:
             self
         }
@@ -152,6 +169,8 @@ extension ValueType {
             return types.count > 1 ? .union(types) : types.first ?? .void
         case let .list(type):
             return .list(type.simplified())
+        case let .finite(type):
+            return .finite(type.simplified())
         case let .tuple(types):
             return .tuple(types.map { $0.simplified() })
         case let .object(fields):
@@ -201,7 +220,7 @@ extension ValueType {
             return types.contains(where: {
                 $0.contains(where: matches)
             })
-        case let .list(type):
+        case let .list(type), let .finite(type):
             return type.contains(where: matches)
         case .any, .color, .texture, .material, .boolean, .font, .number,
              .radians, .halfturns, .vector, .size, .rotation, .string,
@@ -214,15 +233,22 @@ extension ValueType {
 
     func isSubtype(of type: ValueType) -> Bool {
         if self != .void, isOptional, !type.isOptional {
-            return nonOptional.isSubtype(of: type)
+            let nonOptional = nonOptional
+            if nonOptional != self { return nonOptional.isSubtype(of: type) }
         }
         return switch (self, type) {
         case (_, .any):
             true
         case let (.union(lhs), rhs):
             lhs.allSatisfy { $0.isSubtype(of: rhs) }
+        case let (.finite(.union(types)), rhs):
+            types.allSatisfy { Self.finite($0).isSubtype(of: rhs) }
         case let (_, .union(types)):
             types.contains(where: isSubtype(of:))
+        case let (.finite(lhs), .finite(rhs)):
+            lhs.isSubtype(of: rhs) || lhs.isSubtype(of: type)
+        case let (.finite(lhs), rhs):
+            lhs.isSubtype(of: rhs)
         case let (.list(lhs), .list(rhs)):
             lhs.isSubtype(of: rhs)
         case let (.tuple(lhs), .tuple(rhs)):
@@ -290,6 +316,8 @@ extension ValueType {
             "list\(pluralized ? "s" : "") of \(type.description(pluralized: true))"
         case let .union(types):
             types.description(pluralized: pluralized)
+        case let .finite(type):
+            type.description(pluralized: pluralized)
         case .object: "object\(pluralized ? "s" : "")"
         }
     }
@@ -385,7 +413,8 @@ extension BlockType {
     static let shape: Self = .init(.shape, [:], .void, .mesh)
     static let group: Self = .init(.group, [:], .mesh, .mesh)
     static let path: Self = .init(
-        .path, ["length": .number, "size": .size], .union([.point, .path]), .path, capturesPointDetail: true
+        .path, ["length": .finite(.number), "size": .finite(.size)],
+        .union([.point, .path]), .path, capturesPointDetail: true
     )
     static let pathShape: Self = .init(.pathShape, [:], .void, .path)
     static let mesh: Self = .init(.mesh, [:], .union([.polygon, .mesh]), .mesh)
@@ -403,7 +432,7 @@ extension Symbol {
         case let .block(type, _):
             type.returnType
         case let .property(type, _, _), let .placeholder(type):
-            type
+            type.unconstrained
         case let .constant(value), let .option(value):
             value.type
         }
@@ -458,10 +487,14 @@ extension Value {
     }
 
     /// Convert value to specified type. Returns nil if conversion is not possible.
-    /// Note: context is used to verify that font or texture values exist. Errors are only thrown for
-    /// non-existent font or texture and will never be thrown if context is nil.
+    /// The context is used to resolve assets. Constructors may also reject invalid inputs.
     func `as`(_ type: ValueType, in context: EvaluationContext?) throws -> Value? {
-        guard let value = try converted(to: type, in: context) else { return nil }
+        if case let .finite(type) = type {
+            return try self.as(type, in: context)?.finiteValue
+        }
+        guard let value = try converted(to: type, in: context)?.validatingIntrinsicFiniteness() else {
+            return nil
+        }
         if case .list = type {
             return .list(value.values)
         }
@@ -484,6 +517,10 @@ extension Value {
             return numbers
         }
         func rotation(fromAxisAngle values: [Value]) throws -> Rotation? {
+            func rotation(axis: Vector, angle: Value) throws -> Rotation? {
+                guard axis.isFinite else { throw RuntimeErrorType.nonFiniteValue }
+                return try Rotation(axis: axis, angle: angle.angleValue)
+            }
             let angleValue: Value
             let axisValue: Value
             func isVectorLike(_ value: Value) -> Bool {
@@ -509,23 +546,23 @@ extension Value {
                     return nil
                 }
             case 4:
-                guard let angle = try values[0].as(.halfturns, in: context)?.angleValue,
+                guard let angle = try values[0].as(.halfturns, in: context),
                       let x = values[1].axisCoordinate,
                       let y = values[2].axisCoordinate,
                       let z = values[3].axisCoordinate
                 else {
                     return nil
                 }
-                return Rotation(axis: Vector(x, y, z), angle: angle)
+                return try rotation(axis: Vector(x, y, z), angle: angle)
             default:
                 return nil
             }
-            guard let angle = try angleValue.as(.halfturns, in: context)?.angleValue,
+            guard let angle = try angleValue.as(.halfturns, in: context),
                   let axis = try axisValue.as(.vector, in: context)?.vectorValue
             else {
                 return nil
             }
-            return Rotation(axis: axis, angle: angle)
+            return try rotation(axis: axis, angle: angle)
         }
         switch (self, type) {
         case let (.pretransformed(value), type):
@@ -535,11 +572,15 @@ extension Value {
         case _ where self.type.isSubtype(of: type):
             return self
         case let (_, .union(types)):
-            if types.contains(where: { self.type.isSubtype(of: $0) }) {
-                return self
+            let candidates = types.sorted {
+                let lhs = $0.unconstrained, rhs = $1.unconstrained
+                return lhs == rhs ? $0 < $1 : lhs < rhs
             }
+            // Validate alternatives matching the value's type before considering coercion.
+            let valueType = self.type
+            let matching = candidates.filter { valueType.isSubtype(of: $0.unconstrained) }
             var errors = [Error]()
-            for type in types.sorted() {
+            for type in matching.isEmpty ? candidates : matching {
                 do {
                     if let value = try self.as(type, in: context) {
                         return value
@@ -629,10 +670,8 @@ extension Value {
             return .size(Vector(size: value))
         case let (.number(value), .point):
             return .point(.point(Vector(value, 0)))
-        case let (.number(value), .rotation):
-            return .rotation(.roll(.halfturns(value)))
-        case let (.halfturns(value), .rotation):
-            return .rotation(.roll(.halfturns(value)))
+        case (.number, .rotation), (.halfturns, .rotation):
+            return try .rotation(.roll(angleValue))
         case let (.tuple(values), .tuple(types)):
             guard values.count == types.count else {
                 return nil
@@ -645,16 +684,18 @@ extension Value {
             }
             return .tuple(values)
         case let (.tuple(values), .color) where values.count == 2:
-            guard case let .color(color)? = values[0].as(.color),
+            guard case let .color(color)? = try values[0].as(.color, in: context),
                   case let .number(alpha)? = values[1].as(.number)
             else {
                 return nil
             }
             return .color(color.withAlphaComponent(alpha))
         case let (.tuple(values), .list(type)) where
-            (type == .number || type == .numberOrAngle) && values.count == 2 && values[0].type == .color:
+            values.count == 2 && values[0].type == .color &&
+            (type.unconstrained == .number || type.unconstrained == .numberOrAngle):
             if case let .color(color) = values[0], values[1].type.isSubtype(of: .numberOrAngle) {
-                return .tuple(color.withAlphaComponent(values[1].doubleValue).components.map { .number($0) })
+                let color = color.withAlphaComponent(values[1].doubleValue)
+                return try Value.tuple(color.components.map(Value.number)).as(.list(type), in: context)
             }
             return nil
         case let (.tuple(values), .list(type)):
@@ -675,24 +716,26 @@ extension Value {
             if let rotation = try rotation(fromAxisAngle: values) {
                 return .rotation(rotation)
             }
-            return numerify(values, as: .halfturns, range: 1 ... 3).map {
-                .rotation(Rotation(rollYawPitchInHalfTurns: $0))
+            guard let turns = numerify(values, as: .halfturns, range: 1 ... 3) else { return nil }
+            guard turns.allSatisfy({ ($0 * .pi).isFinite }) else {
+                throw RuntimeErrorType.nonFiniteValue
             }
-        case let (.color(value), .list(type)) where ValueType.number.isSubtype(of: type):
-            return .tuple(value.components.map { .number($0) })
-        case let (.vector(value), .list(type)) where ValueType.number.isSubtype(of: type):
-            return .tuple(value.components.map { .number($0) })
+            return .rotation(Rotation(rollYawPitchInHalfTurns: turns))
+        case let (.color(value), .list(type)) where ValueType.number.isSubtype(of: type.unconstrained):
+            return try Value.tuple(value.components.map(Value.number)).as(.list(type), in: context)
+        case let (.vector(value), .list(type)) where ValueType.number.isSubtype(of: type.unconstrained):
+            return try Value.tuple(value.components.map(Value.number)).as(.list(type), in: context)
         case let (.vector(value), .size):
             return .size(value)
-        case let (.size(value), .list(type)) where ValueType.number.isSubtype(of: type):
-            return .tuple(value.components.map { .number($0) })
+        case let (.size(value), .list(type)) where ValueType.number.isSubtype(of: type.unconstrained):
+            return try Value.tuple(value.components.map(Value.number)).as(.list(type), in: context)
         case let (.size(value), .vector):
             return .vector(value)
         case let (.point(point, _), .vector):
             return .vector(point.position)
         case let (.rotation(value), .list(type)) where
-            type != .numberOrAngle && ValueType.halfturns.isSubtype(of: type):
-            return .tuple(value.rollYawPitchInHalfTurns.map { .halfturns($0) })
+            type.unconstrained != .numberOrAngle && ValueType.halfturns.isSubtype(of: type.unconstrained):
+            return try Value.tuple(value.rollYawPitchInHalfTurns.map(Value.halfturns)).as(.list(type), in: context)
         case let (.object(values), .list(type)):
             if !type.isSubtype(of: .list(.any)), let value = try self.as(type, in: context) {
                 return [value]
@@ -859,6 +902,7 @@ extension Expression {
         in context: EvaluationContext,
         with type: ValueType
     ) {
+        let type = type.unconstrained
         switch self.type {
         case let .identifier(name):
             if context.symbol(for: name)?.getter == nil {

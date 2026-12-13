@@ -34,17 +34,17 @@ extension Symbols {
     }
 
     static let transform: Symbols = [
-        "position": .property(.vector, { parameter, context in
+        "position": .property(.finite(.vector), { parameter, context in
             context.state.transform.translation = parameter.vectorValue
         }, { context in
             .vector(context.state.transform.translation)
         }),
-        "orientation": .property(.rotation, { parameter, context in
+        "orientation": .property(.finite(.rotation), { parameter, context in
             context.state.transform.rotation = parameter.rotationValue
         }, { context in
             .rotation(context.state.transform.rotation)
         }),
-        "size": .property(.size, { parameter, context in
+        "size": .property(.finite(.size), { parameter, context in
             context.state.transform.scale = parameter.vectorValue
         }, { context in
             .size(context.state.transform.scale)
@@ -52,22 +52,22 @@ extension Symbols {
     ]
 
     static let childTransform: Symbols = [
-        "translate": .command(.vector) { parameter, context in
+        "translate": .command(.finite(.vector)) { parameter, context in
             let vector = parameter.vectorValue
             context.state.childTransform.translate(by: vector)
         },
-        "rotate": .command(.rotation) { parameter, context in
+        "rotate": .command(.finite(.rotation)) { parameter, context in
             let rotation = parameter.rotationValue
             context.state.childTransform.rotate(by: rotation)
         },
-        "scale": .command(.size) { parameter, context in
+        "scale": .command(.finite(.size)) { parameter, context in
             let scale = parameter.vectorValue
             context.state.childTransform.scale(by: scale)
         },
     ]
 
     static let colors: Symbols = [
-        "rgb": .function(.list(.number), .color) { value, _ in
+        "rgb": .function(.finite(.list(.number)), .color) { value, _ in
             let values = value.doublesValue
             guard values.count >= 3 else {
                 throw RuntimeErrorType.missingArgument(for: "", index: values.count, type: .number)
@@ -82,7 +82,7 @@ extension Symbols {
                 alpha: values.count > 3 ? values[3] : 1
             ))
         },
-        "hsb": .function(.list(.number), .color) { value, _ in
+        "hsb": .function(.finite(.list(.number)), .color) { value, _ in
             let values = value.doublesValue
             guard values.count >= 3 else {
                 throw RuntimeErrorType.missingArgument(for: "", index: values.count, type: .number)
@@ -90,12 +90,12 @@ extension Symbols {
             guard values.count <= 4 else {
                 throw RuntimeErrorType.unexpectedArgument(for: "", max: 4)
             }
-            return .color(Color(
+            return try ShapeScript.Value.color(Color(
                 hue: values[0],
                 saturation: values[1],
                 brightness: values[2],
                 alpha: values.count > 3 ? values[3] : 1
-            ))
+            )).validatingIntrinsicFiniteness()
         },
         "white": .constant(.color(.white)),
         "black": .constant(.color(.black)),
@@ -127,22 +127,26 @@ extension Symbols {
             switch parameter {
             case let .number(opacity):
                 let opacity = opacity * context.state.opacity
+                guard opacity.isFinite else { throw RuntimeErrorType.nonFiniteValue }
                 context.state.material.opacity = .color(.init(white: opacity, alpha: opacity))
             case let .texture(texture):
                 guard let texture else { fallthrough }
                 let opacity = texture.intensity * context.state.opacity
+                guard opacity.isFinite else { throw RuntimeErrorType.nonFiniteValue }
                 context.state.material.opacity = .texture(texture.withIntensity(opacity))
             default:
                 let opacity = context.state.opacity
                 context.state.material.opacity = .color(.init(white: opacity, alpha: opacity))
             }
         }, { context in
+            // When inherited opacity is zero, there is no local multiplier to recover.
+            let inheritedOpacity = context.state.opacity == 0 ? 1 : context.state.opacity
             switch context.state.material.opacity ?? .color(.white) {
             case let .color(color):
-                return .number(color.alpha / context.state.opacity)
+                return try ShapeScript.Value.number(color.alpha / inheritedOpacity).finiteValue
             case let .texture(texture):
-                let opacity = texture.intensity / context.state.opacity
-                return .texture(texture.withIntensity(opacity))
+                let opacity = texture.intensity / inheritedOpacity
+                return try ShapeScript.Value.texture(texture.withIntensity(opacity)).validatingIntrinsicFiniteness()
             }
         }),
         "texture": .property(.texture, { parameter, context in
@@ -170,7 +174,7 @@ extension Symbols {
         }, { context in
             .colorOrTexture(context.state.material.glow ?? .color(.black))
         }),
-        "material": .property(.material, { parameter, context in
+        "material": .property(.finite(.material), { parameter, context in
             context.state.material = parameter.value as? Material ?? .default
         }, { context in
             .material(context.state.material)
@@ -215,10 +219,10 @@ extension Symbols {
         // builders
         "extrude": .block(.init(_merge(.builder, miterLimit), [
             "along": .list(.path),
-            "twist": .halfturns,
+            "twist": .finite(.halfturns),
             "axisAligned": .boolean,
         ], .path, .list(.mesh))) { context in
-            let twist = context.value(for: "twist")?.angleValue ?? .zero
+            let twist = try context.value(for: "twist")?.angleValue ?? .zero
             let align: Path.Alignment = context.value(for: "axisAligned").map {
                 $0.boolValue ? .axis : .tangent
             } ?? .default
@@ -331,18 +335,18 @@ extension Symbols {
         },
         // lights
         "light": .block(.init(.node, [
-            "position": .vector,
-            "orientation": .rotation,
+            "position": .finite(.vector),
+            "orientation": .finite(.rotation),
             "color": .color,
-            "spread": .halfturns,
-            "penumbra": .number,
-            "shadow": .number,
+            "spread": .finite(.halfturns),
+            "penumbra": .finite(.number),
+            "shadow": .finite(.number),
         ], .void, .mesh)) { context in
             let position = context.value(for: "position")?.value as? Vector
             position.map { context.state.transform.translation = $0 }
             let orientation = context.value(for: "orientation")?.value as? Rotation
             orientation.map { context.state.transform.rotation = $0 }
-            return .mesh(Geometry(
+            return try .mesh(Geometry(
                 type: .light(Light(
                     position: position,
                     orientation: orientation,
@@ -473,9 +477,9 @@ extension Symbols {
             return context.pathValue(path)
         },
         "arc": .block(.init(_merge(.polygon, .name), [
-            "angle": .halfturns,
+            "angle": .finite(.halfturns),
         ], .void, .list(.point))) { context in
-            let angle = context.value(for: "angle")?.angleValue ?? .pi
+            let angle = try context.value(for: "angle")?.angleValue ?? .pi
             let span = Swift.max(0, Swift.min(1, abs(angle.radians) / (2 * .pi)))
             var segments = Int(ceil(span * Double(context.state.detail)))
             switch span {
@@ -500,7 +504,7 @@ extension Symbols {
             .mesh(Geometry(type: .square, in: context))
         },
         "polygon": .block(.init(_merge(.polygon, .name), [
-            "sides": .number,
+            "sides": .finite(.number),
         ], .optional(.point), .union([.path, .list(.polygon)]))) { context in
             let sides = context.value(for: "sides")?.intValue
             let points = context.state.children.compactMap { $0.value as? PathPoint }
@@ -525,8 +529,8 @@ extension Symbols {
             ))
         },
         "roundrect": .block(.init(.pathShape, [
-            "radius": .number,
-            "size": .size,
+            "radius": .finite(.number),
+            "size": .finite(.size),
         ], .void, .path)) { context in
             let size = context.value(for: "size")?.value as? Vector ?? .one
             let scale = Swift.min(size.x, size.y)
@@ -541,9 +545,9 @@ extension Symbols {
         },
         "text": .block(.init(.pathShape, [
             "font": .font,
-            "wrapwidth": .number,
-            "linespacing": .number,
-            "letterspacing": .number,
+            "wrapwidth": .finite(.number),
+            "linespacing": .finite(.number),
+            "letterspacing": .finite(.number),
         ], .text, .list(.path))) { context in
             let width = context.value(for: "wrapwidth")?.doubleValue
             let text = context.state.children.compactMap { value -> TextValue? in
@@ -572,7 +576,7 @@ extension Symbols {
             ))
         },
         "inset": .function(
-            .tuple([.list(.union([.path, .mesh])), .number]),
+            .tuple([.list(.union([.path, .mesh])), .finite(.number)]),
             .union([.path, .mesh])
         ) { value, context in
             guard case let .tuple(values) = value else { preconditionFailure() }
@@ -603,7 +607,7 @@ extension Symbols {
     ]
 
     static let points: Symbols = [
-        "point": .function(.point, .point) { parameter, context in
+        "point": .function(.finite(.point), .point) { parameter, context in
             guard case .point(var point, let detail) = parameter.unpretransformed() else {
                 preconditionFailure("Expected a point")
             }
@@ -613,7 +617,7 @@ extension Symbols {
     ]
 
     static let pathPoints: Symbols = _merge(points, [
-        "curve": .command(.point) { parameter, context in
+        "curve": .command(.finite(.point)) { parameter, context in
             guard case .point(var point, let detail) = parameter.unpretransformed() else {
                 preconditionFailure("Expected a point")
             }
@@ -647,14 +651,14 @@ extension Symbols {
             .boolean(!value.boolValue)
         },
         // Unbounded range
-        "from": .function(.number, .range) { value, _ in
+        "from": .function(.finite(.number), .range) { value, _ in
             .range(.init(from: value.doubleValue, to: nil))
         },
         // Randomness
         "rnd": .function(.void, .number) { _, context in
             .number(context.random.next())
         },
-        "seed": .property(.number, { value, context in
+        "seed": .property(.finite(.number), { value, context in
             context.random = RandomSequence(seed: value.doubleValue)
         }, { context in
             .number(Double(context.random.seed))
@@ -740,7 +744,7 @@ extension Symbols {
             let values = value.tupleValue as! [Vector]
             return .tuple(values[0].cross(values[1]).components.map { .number($0) })
         },
-        "rotation": .function(.rotation, .rotation) { value, _ in
+        "rotation": .function(.finite(.rotation), .rotation) { value, _ in
             value
         },
         "length": .function(.list(.number), .number) { value, _ in
@@ -811,7 +815,7 @@ extension Symbols {
     ]
 
     static let detail: Symbols = [
-        "detail": .property(.number, { parameter, context in
+        "detail": .property(.finite(.number), { parameter, context in
             // TODO: throw error if min/max detail level exceeded
             context.state.detail = Swift.max(0, parameter.intValue)
         }, { context in
@@ -820,9 +824,9 @@ extension Symbols {
     ]
 
     static let smoothing: Symbols = [
-        "smoothing": .property(.halfturns, { parameter, context in
+        "smoothing": .property(.finite(.halfturns), { parameter, context in
             // TODO: find a better way to represent null/auto
-            let angle = Swift.min(.pi, parameter.angleValue ?? .zero)
+            let angle = try Swift.min(.pi, parameter.angleValue)
             context.state.smoothing = angle < .zero ? nil : angle
         }, { context in
             .halfturns(context.state.smoothing.map(\.halfturns) ?? -1)
@@ -830,7 +834,7 @@ extension Symbols {
     ]
 
     static let miterLimit: Symbols = [
-        "miterLimit": .property(.optional(.number), { parameter, context in
+        "miterLimit": .property(.optional(.finite(.number)), { parameter, context in
             context.state.miterLimit = parameter.type == .void ?
                 nil : MiterLimit.ratio(parameter.doubleValue)
         }, { context in
@@ -840,14 +844,14 @@ extension Symbols {
 
     static let root: Symbols = _merge(global, font, detail, smoothing, miterLimit, material, childTransform, [
         "camera": .block(.init(.node, [
-            "position": .vector,
-            "orientation": .rotation,
-            "size": .size,
+            "position": .finite(.vector),
+            "orientation": .finite(.rotation),
+            "size": .finite(.size),
             "background": .colorOrTexture,
             "antialiased": .boolean,
-            "fov": .halfturns,
-            "width": .number,
-            "height": .number,
+            "fov": .finite(.halfturns),
+            "width": .finite(.number),
+            "height": .finite(.number),
         ], .void, .mesh)) { context in
             func dimension(for name: String) throws -> Int? {
                 guard let value = context.value(for: name)?.doubleValue else { return nil }

@@ -133,6 +133,43 @@ final class TypesystemTests: XCTestCase {
         XCTAssertFalse(ValueType.optional(.number).isSubtype(of: .rotation))
     }
 
+    func testFiniteConstraintAppliesToIndividualTupleArguments() throws {
+        let type = ValueType.tuple([.finite(.number), .number])
+        XCTAssertEqual(try evaluate("1 (1 / 0)", as: type), .tuple([1, .number(.infinity)]))
+        XCTAssertThrowsError(try evaluate("(1 / 0) 1", as: type)) { error in
+            XCTAssertEqual((error as? RuntimeError)?.type, .nonFiniteValue)
+        }
+        XCTAssertTrue(type.isSubtype(of: .tuple([.number, .number])))
+        XCTAssertFalse(ValueType.tuple([.number, .number]).isSubtype(of: type))
+    }
+
+    func testMatchingUnionAlternativeValidatesBeforeCoercion() throws {
+        let type = ValueType.union([.finite(.number), .string])
+        XCTAssertEqual(try evaluate("1", as: type), .number(1))
+        XCTAssertEqual(try evaluate("\"value\"", as: type), .string("value"))
+        XCTAssertThrowsError(try evaluate("1 / 0", as: type)) { error in
+            XCTAssertEqual((error as? RuntimeError)?.type, .nonFiniteValue)
+        }
+    }
+
+    func testIntrinsicFinitenessAlsoAppliesToUnionCasts() throws {
+        let color = Value.color(.init(white: .infinity, alpha: 1))
+        let texture = Value.texture(.checkerboard.withIntensity(.infinity))
+        let cases: [(Value, ValueType)] = [
+            (color, .color),
+            (color, .colorOrTexture),
+            (texture, .texture),
+            (texture, .colorOrTexture),
+            (texture, .numberOrTexture),
+            (.number(.infinity), .numberOrTexture),
+        ]
+        for (value, type) in cases {
+            XCTAssertThrowsError(try value.as(type, in: nil)) { error in
+                XCTAssertEqual(error as? RuntimeErrorType, .nonFiniteValue)
+            }
+        }
+    }
+
     // MARK: Static type
 
     func testNumericLiteralType() throws {

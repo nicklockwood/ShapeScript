@@ -107,7 +107,8 @@ extension RangeValue {
     }
 
     var stride: StrideThrough<Double>? {
-        adjustedEnd.map { Swift.stride(from: start, through: $0, by: step ?? 1) }
+        guard isFinite else { return nil }
+        return adjustedEnd.map { Swift.stride(from: start, through: $0, by: step ?? 1) }
     }
 
     func contains(_ value: Double) -> Bool {
@@ -181,6 +182,10 @@ extension Value {
         switch self {
         case let .color(color):
             color.isFinite
+        case let .texture(texture):
+            texture?.intensity.isFinite != false
+        case let .material(material):
+            material.isFinite
         case let .number(value), let .radians(value), let .halfturns(value):
             value.isFinite
         case let .vector(vector), let .size(vector):
@@ -202,8 +207,28 @@ extension Value {
             values.values.allSatisfy(\.isFinite)
         case let .pretransformed(value):
             value.isFinite
-        case .texture, .material, .boolean, .string, .font, .path, .mesh, .polygon:
+        case .boolean, .string, .font, .path, .mesh, .polygon:
             true
+        }
+    }
+
+    /// Returns this value if it passes `isFinite`, or throws `RuntimeErrorType.nonFiniteValue`.
+    var finiteValue: Value {
+        get throws {
+            guard isFinite else { throw RuntimeErrorType.nonFiniteValue }
+            return self
+        }
+    }
+
+    /// Enforces the finiteness required by colors and textures, including inside pretransformed wrappers.
+    func validatingIntrinsicFiniteness() throws -> Value {
+        switch self {
+        case .color, .texture:
+            try finiteValue
+        case let .pretransformed(value):
+            try .pretransformed(value.validatingIntrinsicFiniteness())
+        default:
+            self
         }
     }
 
@@ -245,6 +270,7 @@ extension Value {
         }
     }
 
+    /// Returns the underlying Swift value
     var value: AnyHashable {
         switch unwrapped(recursive: true) {
         case let .color(color): color
@@ -349,17 +375,12 @@ extension Value {
         }
     }
 
-    var angleValue: Angle? {
-        switch self {
-        case let .radians(radians):
+    var angleValue: Angle {
+        get throws {
+            let radians = type == .radians ? doubleValue : doubleValue * .pi
+            // Euclid's Angle initializer would normalize a nonfinite value to zero.
+            guard radians.isFinite else { throw RuntimeErrorType.nonFiniteValue }
             return .radians(radians)
-        case let .halfturns(halfturns):
-            return .halfturns(halfturns)
-        case let .pretransformed(value):
-            return value.angleValue
-        default:
-            assertionFailure()
-            return nil
         }
     }
 

@@ -1108,6 +1108,88 @@ final class StandardLibraryTests: XCTestCase {
         XCTAssertEqual(delegate.log, ["hello world"])
     }
 
+    func testNonFiniteNumbersCanBePrintedAndUsedInFunctions() throws {
+        let program = try parse("""
+        option reportLimit 0
+        define positive 1 / 0
+        define negative -positive
+        define identity(value) { value }
+        define infinite() { 1 / 0 }
+        define report {
+            option limit 0
+            print limit
+        }
+        print positive negative
+        print identity(positive)
+        print min(positive 42)
+        print max(negative 42)
+        print infinite() > 0
+        print reportLimit
+        report { limit negative }
+        print 0 / 0
+        """)
+        let delegate = TestDelegate()
+        _ = try evaluate(program, options: ["reportLimit": Double.infinity], delegate: delegate)
+        let infinity = Double.infinity
+        XCTAssertEqual(
+            Array(delegate.log.dropLast()),
+            [infinity, -infinity, infinity, 42, 42, true, infinity, -infinity]
+        )
+        XCTAssertTrue(try XCTUnwrap((delegate.log.last ?? nil) as? Double).isNaN)
+    }
+
+    func testNonFiniteNumbersAreRejectedByGeometryAndIndexing() throws {
+        for (source, argument) in [
+            ("sphere { size 1 / 0 }", "1 / 0"),
+            ("translate 0 (1 / 0)", "0 (1 / 0)"),
+            ("rotate (1 / 0) 0 1 0", "(1 / 0) 0 1 0"),
+            ("rotate 0.5 0 (1 / 0) 0", "0.5 0 (1 / 0) 0"),
+            ("sphere { orientation 1 / 0 }", "1 / 0"),
+            ("sphere { orientation { yaw 1 / 0 } }", "1 / 0"),
+            ("camera { width 1 / 0 }", "1 / 0"),
+            ("inset circle (1 / 0)", "(1 / 0)"),
+            ("path (1 / 0)", "1 / 0"),
+            ("print (1 to (1 / 0))", "(1 / 0)"),
+            ("define numbers (1 2)\nprint numbers[1 / 0]", "1 / 0"),
+        ] {
+            let range = try XCTUnwrap(source.range(of: argument))
+            XCTAssertThrowsError(try evaluate(parse(source), delegate: nil), source) { error in
+                XCTAssertEqual(error as? RuntimeError, RuntimeError(.nonFiniteValue, at: range), source)
+            }
+        }
+    }
+
+    func testColorAndTextureOperationsRejectNonFiniteValues() throws {
+        for source in [
+            "light { color (1 / 0) 1 }",
+            "cube { color { red 1 / 0 } }",
+            "camera { background red (1 / 0) }",
+            "cube { opacity 1 / 0 }",
+            "print (checkerboard / 0)",
+            "print hsb(0 pow(10 308) pow(10 308))",
+        ] {
+            XCTAssertThrowsError(try evaluate(parse(source), delegate: nil), source) { error in
+                XCTAssertEqual((error as? RuntimeError)?.type, .nonFiniteValue, source)
+            }
+        }
+    }
+
+    func testOpacityReadUnderTransparentParentIsFinite() throws {
+        let program = try parse("""
+        group {
+            opacity 0
+            cube {
+                print opacity
+                opacity checkerboard
+                print opacity.intensity
+            }
+        }
+        """)
+        let delegate = TestDelegate()
+        _ = try evaluate(program, delegate: delegate)
+        XCTAssertEqual(delegate.log, [0, 0])
+    }
+
     // MARK: Paths
 
     func testPathWithCoincidentPoints() throws {

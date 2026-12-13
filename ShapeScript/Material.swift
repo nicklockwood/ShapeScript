@@ -47,6 +47,13 @@ public extension MaterialProperty {
 }
 
 extension MaterialProperty {
+    var isFinite: Bool {
+        switch self {
+        case let .color(color): color.isFinite
+        case let .texture(texture): texture.intensity.isFinite
+        }
+    }
+
     var averageOpacity: Double {
         switch self {
         case let .color(color):
@@ -107,6 +114,11 @@ public extension Material {
 }
 
 extension Material {
+    var isFinite: Bool {
+        normals?.intensity.isFinite != false &&
+            [opacity, albedo, metallicity, roughness, glow].allSatisfy { $0?.isFinite != false }
+    }
+
     var averageOpacity: Double {
         opacityPropertyAverageOpacity * (albedo?.averageOpacity ?? 1)
     }
