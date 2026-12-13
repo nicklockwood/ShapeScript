@@ -8,6 +8,10 @@
 
 import Euclid
 
+enum TextDirection: String, CaseIterable {
+    case natural, ltr, rtl
+}
+
 extension Color {
     init(unchecked components: [Double]) {
         if let color = Color(components) {
@@ -125,7 +129,8 @@ extension NSAttributedString {
         font: String?,
         color: Color?,
         linespacing: Double?,
-        letterspacing: Double? = nil
+        letterspacing: Double? = nil,
+        direction: TextDirection = .natural
     ) {
         var fontName = (font ?? "Helvetica") as CFString
         #if canImport(CoreGraphics)
@@ -139,6 +144,10 @@ extension NSAttributedString {
         #if canImport(AppKit) || canImport(UIKit)
         let paragraphStyle = NSMutableParagraphStyle()
         paragraphStyle.lineSpacing = CGFloat(linespacing ?? 0)
+        if direction != .natural {
+            paragraphStyle.alignment = .left
+            paragraphStyle.baseWritingDirection = direction == .rtl ? .rightToLeft : .leftToRight
+        }
         attributes[.paragraphStyle] = paragraphStyle
         attributes[.foregroundColor] = color.map(OSColor.init)
         #endif
@@ -148,12 +157,27 @@ extension NSAttributedString {
 
 #endif
 
+extension TextAlignment {
+    init(_ value: Value?) {
+        let names: [String] = value?.values.compactMap {
+            guard case let .enumCase(value) = $0.unpretransformed() else { return nil }
+            return value.name
+        } ?? []
+        self.init(
+            horizontal: names.first.flatMap(Horizontal.init(rawValue:)) ?? .left,
+            vertical: names.dropFirst().first.flatMap(Vertical.init(rawValue:)) ?? .baseline
+        )
+    }
+}
+
 extension Path {
     /// Create an array of text paths
     static func text(
         _ text: [TextValue],
         along: Path? = nil,
         width: Double? = nil,
+        alignment: TextAlignment = .init(),
+        direction: TextDirection = .natural,
         detail: Int = 2,
         isCancelled: CancellationHandler
     ) -> [Path] {
@@ -169,11 +193,13 @@ extension Path {
                 font: text.font,
                 color: text.color,
                 linespacing: text.linespacing,
-                letterspacing: text.letterspacing
+                letterspacing: text.letterspacing,
+                direction: direction
             ))
         }
-        return [Path].text(
+        return Path.text(
             attributedString,
+            alignment: alignment,
             along: along,
             width: width,
             detail: detail,

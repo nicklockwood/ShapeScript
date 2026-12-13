@@ -185,6 +185,99 @@ final class GeometryTests: XCTestCase {
     }
 
     #if canImport(CoreText)
+
+    func testLogicalTextAlignmentUsesNaturalAndExplicitDirection() throws {
+        func paths(_ text: String, alignment: String, options: String = "") throws -> [Path] {
+            let scene = try evaluate(parse("""
+            text {
+                \(options)
+                alignment \(alignment)
+                "\(text)"
+            }
+            """), delegate: nil)
+            return try XCTUnwrap(scene.children.first).paths(pretransformed: false)
+        }
+
+        let rtl = "12 שלום"
+        let guide = """
+        along path {
+            point 0 0
+            point 20 0
+        }
+        """
+        for options in ["", guide] {
+            let leading = try paths(rtl, alignment: "leading", options: options)
+            let trailing = try paths(rtl, alignment: "horizontalAlignment.trailing", options: options)
+            XCTAssertFalse(leading.isEmpty)
+            XCTAssertEqual(leading, try paths(rtl, alignment: "right", options: options))
+            XCTAssertEqual(trailing, try paths(rtl, alignment: "left", options: options))
+        }
+
+        let forcedRTL = "direction textDirection.rtl"
+        XCTAssertEqual(
+            try paths("Hello", alignment: "leading", options: forcedRTL),
+            try paths("Hello", alignment: "right", options: forcedRTL)
+        )
+        XCTAssertEqual(
+            try paths(rtl, alignment: "leading", options: "direction ltr"),
+            try paths(rtl, alignment: "left", options: "direction ltr")
+        )
+        XCTAssertEqual(try paths("Hello", alignment: "leading"), try paths("Hello", alignment: "left"))
+    }
+
+    func testTextAlignmentResolvesEachAxisAndCentersAlongPath() throws {
+        let scene = try evaluate(parse("""
+        font "Helvetica"
+        define anchor center
+        text {
+            alignment anchor anchor
+            "Hello"
+        }
+        text {
+            alignment horizontalAlignment.center verticalAlignment.center
+            "Hello"
+        }
+        text {
+            along path {
+                point 0 0
+                point 20 0
+            }
+            alignment anchor anchor
+            "Hello"
+        }
+        """), delegate: nil)
+        let flat = scene.children[0].paths(pretransformed: false)
+        let qualified = scene.children[1].paths(pretransformed: false)
+        let guided = scene.children[2].paths(pretransformed: false)
+        XCTAssertEqual(flat.count, 5)
+        XCTAssertEqual(flat, qualified)
+        XCTAssertEqual(flat.count, guided.count)
+        for (glyph, onPath) in zip(flat, guided) {
+            XCTAssertTrue(glyph.translated(by: [10, 0]).isApproximatelyEqual(to: onPath))
+        }
+        let bounds = Bounds(flat.map(\.bounds))
+        XCTAssertEqual(bounds.center.y, 0, accuracy: 0.01)
+        XCTAssertEqual(bounds.center.x, 0, accuracy: 0.1)
+    }
+
+    func testTextAlignmentWrapsAndAlignsEachLineAtTheOrigin() throws {
+        let scene = try evaluate(parse("""
+        font "Helvetica"
+        text {
+            alignment right top
+            wrapwidth 2.3
+            "H HHH"
+        }
+        """), delegate: nil)
+        let paths = try XCTUnwrap(scene.children.first).paths(pretransformed: false)
+        XCTAssertEqual(paths.count, 4)
+        let firstLine = try XCTUnwrap(paths.first)
+        let lastLine = try XCTUnwrap(paths.last)
+        XCTAssertGreaterThan(firstLine.bounds.min.y, lastLine.bounds.min.y)
+        XCTAssertEqual(firstLine.bounds.max.x, lastLine.bounds.max.x, accuracy: 1e-6)
+        XCTAssertEqual(firstLine.bounds.max.y, 0, accuracy: 0.01)
+    }
+
     func testTextAlongUsesPathAsBaseline() throws {
         let scene = try evaluate(parse("""
         text "Hello"
@@ -603,6 +696,7 @@ final class GeometryTests: XCTestCase {
     }
 
     #if canImport(CoreText)
+
     func testPathOperationsUnionOverlappingTextGlyphs() throws {
         let scene = try evaluate(parse("""
         union {
@@ -625,6 +719,7 @@ final class GeometryTests: XCTestCase {
             accuracy: 1e-8
         )
     }
+
     #endif
 
     func testPathCSGGroupsAreSingleFilledOperands() throws {

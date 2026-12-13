@@ -574,6 +574,11 @@ extension Symbols {
             .textStyle.merging([
                 "along": .path,
                 "wrapwidth": .constrained(.number, .nonNegative(subject: "Wrap width")),
+                "direction": textDirection.caseType,
+                "alignment": .tuple([
+                    horizontalAlignment.caseType,
+                    .optional(verticalAlignment.caseType),
+                ]),
             ]) { $1 },
             .text, .list(.path)
         )) { context in
@@ -583,6 +588,8 @@ extension Symbols {
                 text: context.textValues,
                 along: along,
                 wrapWidth: width == .infinity ? nil : width,
+                alignment: TextAlignment(context.value(for: "alignment")),
+                direction: TextDirection(rawValue: context.value(for: "direction")?.stringValue ?? "") ?? .natural,
                 detail: context.state.detail / 8,
                 isCancelled: context.isCancelled
             )), in: context, children: []))
@@ -926,7 +933,23 @@ extension Symbols {
         }),
     ])
 
-    static let global: Symbols = _merge(functions, colors, textures, meshes, paths, points)
+    private static let horizontalAlignment = Enum.named(
+        "horizontalAlignment", TextAlignment.Horizontal.allCases.map(\.rawValue)
+    )
+
+    private static let verticalAlignment = Enum.named(
+        "verticalAlignment", TextAlignment.Vertical.allCases.map(\.rawValue)
+    )
+
+    private static let textDirection = Enum.named("textDirection", TextDirection.allCases.map(\.rawValue))
+
+    private static let enumerations: Symbols = [
+        horizontalAlignment.identity.name: .init(getter: .enumeration(horizontalAlignment)),
+        verticalAlignment.identity.name: .init(getter: .enumeration(verticalAlignment)),
+        textDirection.identity.name: .init(getter: .enumeration(textDirection)),
+    ]
+
+    static let global: Symbols = _merge(functions, colors, textures, meshes, paths, points, enumerations)
     static let node: Symbols = _merge(transform, name, background)
     static let shape: Symbols = _merge(node, detail, smoothing, material)
     static let group: Symbols = _merge(shape, miterLimit, childTransform, font)

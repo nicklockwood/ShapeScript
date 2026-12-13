@@ -216,15 +216,20 @@ Unlike most shapes, which are positioned relative to their center, text is posit
 
 ![Default text alignment](../images/text-default.png)
 
-In order to center a piece of text, you will need to know its actual dimensions. For this you can use the [bounds](bounds.md) member property. The following code uses the bounds to center some text:
+Use `alignment` to place the text relative to its origin. The first argument is the horizontal alignment. If you supply a second argument, it sets the vertical alignment.
 
 ```swift
-define hello text "Hello"
-translate -hello.bounds.width/2 -hello.bounds.height/2
-fill hello
+fill text {
+    alignment center center
+    "Hello"
+}
 ```
 
 ![Centered text](../images/text-centered.png)
+
+Horizontal alignment accepts `left`, `center`, `right`, `leading`, and `trailing`, and applies to each line independently. Vertical alignment accepts `baseline`, `top`, `center`, and `bottom`, and applies to the whole text block. The default is `left baseline`. You can also use qualified [enum](literals.md#enums) cases such as `horizontalAlignment.center` and `verticalAlignment.center`.
+
+Use `leading` or `trailing` to align with the start or end of the text's reading direction. For right-to-left text, `leading` aligns to the right edge and `trailing` aligns to the left. ShapeScript infers the direction for each paragraph by default (`direction natural`). Use `direction ltr` or `direction rtl` to set it explicitly.
 
 ## Text Along a Path
 
@@ -244,6 +249,8 @@ text {
 ![Text along a path](../images/text-path.png)
 
 On an open path, glyphs whose centers fall past the end are clipped. On a closed path, the text can follow the baseline for one full circuit.
+
+Use `alignment center` to center the text along the path's length, or `alignment right` to place it at the end. For right-to-left text, `alignment leading` anchors it at the end of the path and `alignment trailing` anchors it at the start.
 
 ## Fonts
 

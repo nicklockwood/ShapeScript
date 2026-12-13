@@ -39,6 +39,35 @@ final class SVGImportTests: XCTestCase {
 
     #if canImport(CoreText)
 
+    func testRTLTextAnchorsUseChunkDirectionAndPathStartOffset() throws {
+        func paths(_ anchor: String, onPath: Bool) throws -> [Path] {
+            let glyphs = "<tspan>של</tspan><tspan fill=\"red\">ום</tspan>"
+            let text = onPath ? "<textPath path=\"M0 30 H90\" startOffset=\"35\">\(glyphs)</textPath>" : glyphs
+            let position = onPath ? "" : "x=\"35\" y=\"30\""
+            let geometry = try load(svg("""
+            <g direction="rtl">
+              <text \(position) font-family="Arial" font-size="10" text-anchor="\(anchor)">\(text)</text>
+            </g>
+            """))
+            return geometry.paths(pretransformed: true).flatMap(\.subpaths)
+        }
+
+        for anchor in ["start", "middle", "end"] {
+            let flat = try paths(anchor, onPath: false)
+            let guided = try paths(anchor, onPath: true)
+            XCTAssertFalse(flat.isEmpty)
+            XCTAssertEqual(flat.count, guided.count)
+            for (actual, expected) in zip(guided, flat) {
+                XCTAssertTrue(actual.isApproximatelyEqual(to: expected))
+            }
+        }
+
+        let start = try Bounds(paths("start", onPath: false))
+        let end = try Bounds(paths("end", onPath: false))
+        XCTAssertLessThan(start.max.x, 35.1)
+        XCTAssertGreaterThan(end.min.x, 34.9)
+    }
+
     func testTextPathReferencesUseTextCoordinatesAndPercentageOffsets() throws {
         let actual = try load(svg("""
         <g transform="translate(500 500)">

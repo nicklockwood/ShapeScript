@@ -716,6 +716,7 @@ private final class SVGElement {
             "font-style",
             "letter-spacing",
             "text-anchor",
+            "direction",
             "xml:space",
         ] {
             if let value = attributes[key] { style[key] = value }
@@ -951,7 +952,7 @@ private extension SVGElement {
         var previousWasSpace = true
         var x = 0.0, y = 0.0
         var chunkStart = 0.0
-        var anchor = style["text-anchor"] ?? "start"
+        var chunkAlignment: (anchor: TextAlignment.Horizontal, rightToLeft: Bool)?
         var paths = [Path]()
         var chunk = [(text: NSAttributedString, x: Double, y: Double, rotation: Double)]()
         var guide: Path?
@@ -982,14 +983,14 @@ private extension SVGElement {
             text.deleteCharacters(in: NSRange(location: 0, length: text.length))
         }
         func flushChunk() {
+            guard let alignment = chunkAlignment else { return }
             flushRun(trimTrailingSpace: true)
-            let advance = x - chunkStart
-            let offset = anchor == "middle" ? advance / 2 : anchor == "end" ? advance : 0
+            let offset = alignment.anchor.offset(for: x - chunkStart, rightToLeft: alignment.rightToLeft)
             for run in chunk {
                 if let guide {
                     paths += Path.text(
                         run.text, along: guide,
-                        offset: [run.x - offset, -run.y, 0], rotation: .degrees(run.rotation),
+                        offset: [run.x + offset, -run.y, 0], rotation: .degrees(run.rotation),
                         detail: max(1, detail / 8), isCancelled: isCancelled
                     ).map { $0.scaled(by: [1, -1, 1]) }
                 } else {
@@ -998,7 +999,7 @@ private extension SVGElement {
                         path.mapPoints {
                             let p = $0.position
                             return $0.withPosition([
-                                run.x - offset + cos(angle) * p.x + sin(angle) * p.y,
+                                run.x + offset + cos(angle) * p.x + sin(angle) * p.y,
                                 run.y + sin(angle) * p.x - cos(angle) * p.y,
                                 0,
                             ])
@@ -1007,6 +1008,7 @@ private extension SVGElement {
                 }
             }
             chunk.removeAll()
+            chunkAlignment = nil
         }
         func append(_ node: SVGElement, style inherited: [String: String], size parentSize: Double) throws {
             if isCancelled() { throw CancellationError() }
@@ -1058,6 +1060,10 @@ private extension SVGElement {
             var attributes: [NSAttributedString.Key: Any] = [
                 NSAttributedString.Key(kCTFontAttributeName as String): font,
             ]
+            let paragraphStyle = NSMutableParagraphStyle()
+            paragraphStyle.alignment = .left
+            paragraphStyle.baseWritingDirection = style["direction"] == "rtl" ? .rightToLeft : .leftToRight
+            attributes[.paragraphStyle] = paragraphStyle
             if let spacing = style["letter-spacing"], spacing != "normal" {
                 attributes[NSAttributedString.Key(kCTKernAttributeName as String)] = try Self.length(
                     spacing,
@@ -1101,7 +1107,6 @@ private extension SVGElement {
                             x += dx ?? 0
                             y += dy ?? 0
                             chunkStart = x
-                            anchor = style["text-anchor"] ?? "start"
                         } else if dx != nil || dy != nil || angle != 0 || rotation != 0 {
                             // Keep unpositioned text in one shaped run. Explicit character
                             // adjustments and rotations require a new glyph origin.
@@ -1111,6 +1116,14 @@ private extension SVGElement {
                         }
                         rotation = angle
                         if size > 0 {
+                            if chunkAlignment == nil {
+                                let anchor: TextAlignment.Horizontal = switch style["text-anchor"] {
+                                case "middle": .center
+                                case "end": .trailing
+                                default: .leading
+                                }
+                                chunkAlignment = (anchor, style["direction"] == "rtl")
+                            }
                             text.append(NSAttributedString(string: String(scalar), attributes: attributes))
                             preserveSpace = style["xml:space"] == "preserve"
                         }
@@ -1138,7 +1151,6 @@ private extension SVGElement {
                         x = baseline.startOffset
                         y = 0
                         chunkStart = x
-                        anchor = childStyle["text-anchor"] ?? "start"
                         rotation = 0
                         previousWasSpace = true
                         try append(child, style: style, size: size)
@@ -1149,7 +1161,6 @@ private extension SVGElement {
                         x = endpoint?.position.x ?? 0
                         y = endpoint?.position.y ?? 0
                         chunkStart = x
-                        anchor = style["text-anchor"] ?? "start"
                         rotation = 0
                         continue
                     }

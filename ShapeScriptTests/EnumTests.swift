@@ -153,11 +153,13 @@ final class EnumTests: XCTestCase {
         for status in httpStatus step -1 {
             print status
         }
+        print verticalAlignment.cases
         """), delegate: delegate)
         XCTAssertEqual(delegate.log, [
             503, 500, 404,
             "unavailable", "error", "notFound",
             404, 500, 503,
+            "baseline", "top", "center", "bottom",
         ])
     }
 

@@ -580,6 +580,25 @@ final class CSGImportTests: XCTestCase {
         }
     }
 
+    func testRTLTextRetainsPhysicalHorizontalAlignment() throws {
+        func bounds(_ alignment: String) throws -> Bounds {
+            let scene = try Scene(
+                csgString: """
+                text("שלום", font="Arial", direction="rtl", halign="\(alignment)");
+                """,
+                isCancelled: { false }
+            )
+            XCTAssertTrue(scene.warnings.isEmpty)
+            return Bounds(scene.geometry.paths(pretransformed: true))
+        }
+
+        let left = try bounds("left"), center = try bounds("center"), right = try bounds("right")
+        XCTAssertGreaterThan(left.center.x, 0)
+        XCTAssertLessThan(right.center.x, 0)
+        XCTAssertEqual(center.center.x, (left.center.x + right.center.x) / 2, accuracy: 1e-8)
+        XCTAssertEqual(left.size.x, right.size.x, accuracy: 1e-8)
+    }
+
     func testEmptyAlignedText() throws {
         for text in ["", "   "] {
             let scene = try Scene(

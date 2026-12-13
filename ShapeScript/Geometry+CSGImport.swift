@@ -1333,19 +1333,16 @@ private struct CSGImporter {
             let glyphBounds = CTLineGetBoundsWithOptions(line, .useGlyphPathBounds)
             let low = vertical ? pathBounds.min.y : Double(glyphBounds.minY)
             let high = vertical ? pathBounds.max.y : Double(glyphBounds.maxY)
-            var offset = Vector.zero
-            // Horizontal alignment uses the advance, not the visible glyph bounds.
-            switch try node.string(values, "halign", default: "left") {
-            case "center": offset.x = -width / 2
-            case "right": offset.x = -width
-            default: break // left or default (validated above)
-            }
-            switch try node.string(values, "valign", default: "baseline") {
-            case "top": offset.y = -high
-            case "center": offset.y = -(low + high) / 2
-            case "bottom": offset.y = -low
-            default: break // baseline or default (validated above)
-            }
+            let horizontal = try TextAlignment.Horizontal(
+                rawValue: node.string(values, "halign", default: "left")
+            )
+            let verticalAlignment = try TextAlignment.Vertical(
+                rawValue: node.string(values, "valign", default: "baseline")
+            )
+            let offset = Vector(
+                (horizontal ?? .left).offset(for: width),
+                (verticalAlignment ?? .baseline).offset(minY: low, maxY: high)
+            )
             return result(paths.translated(by: offset).scaled(by: em), material: material)
             #else
             warn("CSG text requires platform font support", at: node)

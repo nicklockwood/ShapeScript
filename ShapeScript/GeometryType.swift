@@ -113,8 +113,32 @@ public extension TextPath {
             text: text,
             along: along,
             wrapWidth: wrapWidth,
+            alignment: .init(),
             detail: detail,
-            paths: Path.text(text, along: along, width: wrapWidth, detail: detail, isCancelled: isCancelled)
+            isCancelled: isCancelled
+        )
+    }
+}
+
+extension TextPath {
+    init(
+        text: [TextValue],
+        along: Path?,
+        wrapWidth: Double?,
+        alignment: TextAlignment,
+        direction: TextDirection = .natural,
+        detail: Int,
+        isCancelled: CancellationHandler
+    ) {
+        self.init(
+            text: text,
+            along: along,
+            wrapWidth: wrapWidth,
+            detail: detail,
+            paths: Path.text(
+                text, along: along, width: wrapWidth, alignment: alignment, direction: direction,
+                detail: detail, isCancelled: isCancelled
+            )
         )
     }
 }
