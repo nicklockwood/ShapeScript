@@ -216,6 +216,91 @@ final class GeometryTests: XCTestCase {
         XCTAssertNil(try JSONDecoder().decode(TextPath.self, from: legacy).along)
     }
 
+    func testNestedTextSharesALineAndPreservesScopedStyling() throws {
+        let scene = try evaluate(parse("""
+        text {
+            font "Helvetica"
+            color blue
+            letterspacing 0.2
+            text "H"
+            text {
+                color red
+                letterspacing 0.1
+                text "H"
+            }
+            "H"
+        }
+        """), delegate: nil)
+        let geometry = try XCTUnwrap(scene.children.first)
+        guard case let .text(text) = geometry.type else {
+            return XCTFail("Expected text geometry")
+        }
+        XCTAssertEqual(text.text.map(\.font), ["Helvetica", "Helvetica", "Helvetica"])
+        XCTAssertEqual(text.text.map(\.color), [.blue, .red, .blue])
+        XCTAssertEqual(text.text.map(\.letterspacing), [0.2, 0.1, 0.2])
+        XCTAssertEqual(text.paths.count, 3)
+        let first = try XCTUnwrap(text.paths.first)
+        let second = try XCTUnwrap(text.paths.dropFirst().first)
+        let third = try XCTUnwrap(text.paths.last)
+        XCTAssertTrue(second.points.allSatisfy { $0.color == .red })
+        XCTAssertGreaterThan(second.bounds.min.x, first.bounds.max.x)
+        XCTAssertEqual(second.bounds.min.y, first.bounds.min.y, accuracy: 1e-8)
+        XCTAssertEqual(third.bounds.min.x, first.bounds.min.x, accuracy: 1e-8)
+        XCTAssertLessThan(third.bounds.min.y, first.bounds.min.y)
+    }
+
+    func testNestedTextSharesTheOuterBaseline() throws {
+        let scene = try evaluate(parse("""
+        define guide path {
+            point 8 5
+            point 8 15
+        }
+        text {
+            along guide
+            "HH"
+        }
+        text {
+            along guide
+            text {
+                "H"
+                text "H"
+            }
+        }
+        """), delegate: nil)
+        let plain = try XCTUnwrap(scene.children.first)
+        let nested = try XCTUnwrap(scene.children.dropFirst().first)
+        let expected = plain.paths(pretransformed: false)
+        let actual = nested.paths(pretransformed: false)
+        XCTAssertEqual(expected.count, 2)
+        XCTAssertEqual(actual.count, expected.count)
+        for (actual, expected) in zip(actual, expected) {
+            XCTAssertTrue(actual.isApproximatelyEqual(to: expected))
+        }
+    }
+
+    func testTextPreviewPreservesColorsForRepeatedGlyphs() throws {
+        let scene = try evaluate(parse("""
+        text {
+            font "Helvetica"
+            text "Hello "
+            text {
+                color red
+                "World"
+            }
+        }
+        """), delegate: nil)
+        let geometry = try XCTUnwrap(scene.children.first)
+        let paths = geometry.paths(pretransformed: false)
+        let firstRed = try XCTUnwrap(paths.first { $0.uniformVertexColor == .red })
+        let lastWhite = try XCTUnwrap(paths.last { !$0.isEmpty && $0.uniformVertexColor == .white })
+        let split = (lastWhite.bounds.max.x + firstRed.bounds.min.x) / 2
+        let path = try XCTUnwrap(geometry.previewPath)
+        let vertices = Mesh.stroke(path, width: Scene.OutputOptions.default.lineWidth, detail: 5)
+            .polygons.flatMap(\.vertices)
+        XCTAssertEqual(Set(vertices.filter { $0.position.x < split }.map(\.color)), [.white])
+        XCTAssertEqual(Set(vertices.filter { $0.position.x > split }.map(\.color)), [.red])
+    }
+
     func testTextLetterspacingIsAdditiveAndCanChangeBetweenLines() throws {
         let scene = try evaluate(parse("""
         text {

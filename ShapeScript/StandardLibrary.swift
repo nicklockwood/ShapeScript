@@ -567,21 +567,18 @@ extension Symbols {
                 color: context.state.material.color
             ))
         },
-        "text": .block(.init(.pathShape, [
-            "font": .font,
-            "along": .path,
-            "wrapwidth": .constrained(.number, .nonNegative(subject: "Wrap width")),
-            "linespacing": .finite(.number),
-            "letterspacing": .finite(.number),
-        ], .text, .list(.path))) { context in
+        "text": .block(.init(
+            .pathShape,
+            .textStyle.merging([
+                "along": .path,
+                "wrapwidth": .constrained(.number, .nonNegative(subject: "Wrap width")),
+            ]) { $1 },
+            .text, .list(.path)
+        )) { context in
             let along = context.value(for: "along")?.value as? Path
             let width = context.value(for: "wrapwidth")?.doubleValue
-            let text = context.state.children.compactMap { value -> TextValue? in
-                if case let .text(text) = value.unpretransformed() { return text }
-                return nil
-            }
             return .mesh(Geometry(type: .text(TextPath(
-                text: text,
+                text: context.textValues,
                 along: along,
                 wrapWidth: width == .infinity ? nil : width,
                 detail: context.state.detail / 8,
@@ -842,6 +839,14 @@ extension Symbols {
         }),
     ]
 
+    static let inlineText: SymbolPair = .block(.init(.color, .textStyle, .text, .list(.text))) { context in
+        .list(context.textValues.enumerated().map { index, text in
+            var text = text
+            text.continuesLine = index == 0 || text.continuesLine == true
+            return .text(text)
+        })
+    }
+
     static let detail: Symbols = [
         "detail": .property(.finite(.number), { parameter, context in
             // TODO: throw error if min/max detail level exceeded
@@ -935,31 +940,6 @@ extension Symbols {
 }
 
 extension EvaluationContext {
-    fileprivate func booleanGeometry(_ type: GeometryType) throws -> Value {
-        let geometry = Geometry(type: type, in: self)
-        let operands = geometry.visibleChildren
-        // Closed XY operands can be built later, as usual. Validate other path
-        // operands with the same operation that computes their outline.
-        if !operands.allSatisfy(\.hasClosedXYPaths), operands.allSatisfy(\.isPath),
-           geometry.path(isCancelled: isCancelled) == nil
-        {
-            let invalidOperand = geometry.invalidPathOperand(isCancelled: isCancelled)
-            if isCancelled() { throw EvaluationCancelled() }
-            let location = invalidOperand?.geometry.sourceLocation
-            if invalidOperand?.isOpen == true {
-                throw runtimeError(.custom(
-                    "2D '\(type.logDescription)' requires closed paths",
-                    hint: "Make the first and last points of each outline meet."
-                ), at: location)
-            }
-            throw runtimeError(.custom(
-                "2D '\(type.logDescription)' requires paths to be on the same plane",
-                hint: "Put the paths on the same plane, or use 'group' to keep them separate."
-            ), at: location)
-        }
-        return .mesh(geometry)
-    }
-
     func pathValue(_ path: Path) -> Value {
         if !state.name.isEmpty {
             return .mesh(Geometry(type: .path(path), in: self, children: []))
@@ -987,6 +967,40 @@ extension EvaluationContext {
     }
 }
 
+private extension EvaluationContext {
+    var textValues: [TextValue] {
+        state.children.compactMap { value in
+            if case let .text(text) = value.unpretransformed() { return text }
+            return nil
+        }
+    }
+
+    func booleanGeometry(_ type: GeometryType) throws -> Value {
+        let geometry = Geometry(type: type, in: self)
+        let operands = geometry.visibleChildren
+        // Closed XY operands can be built later, as usual. Validate other path
+        // operands with the same operation that computes their outline.
+        if !operands.allSatisfy(\.hasClosedXYPaths), operands.allSatisfy(\.isPath),
+           geometry.path(isCancelled: isCancelled) == nil
+        {
+            let invalidOperand = geometry.invalidPathOperand(isCancelled: isCancelled)
+            if isCancelled() { throw EvaluationCancelled() }
+            let location = invalidOperand?.geometry.sourceLocation
+            if invalidOperand?.isOpen == true {
+                throw runtimeError(.custom(
+                    "2D '\(type.logDescription)' requires closed paths",
+                    hint: "Make the first and last points of each outline meet."
+                ), at: location)
+            }
+            throw runtimeError(.custom(
+                "2D '\(type.logDescription)' requires paths to be on the same plane",
+                hint: "Put the paths on the same plane, or use 'group' to keep them separate."
+            ), at: location)
+        }
+        return .mesh(geometry)
+    }
+}
+
 extension Geometry {
     convenience init(
         type: GeometryType,
@@ -1004,6 +1018,14 @@ extension Geometry {
             cache: context.geometryCache
         )
     }
+}
+
+private extension Options {
+    static let textStyle: Options = [
+        "font": .font,
+        "linespacing": .finite(.number),
+        "letterspacing": .finite(.number),
+    ]
 }
 
 private func _merge(_ symbols: Symbols...) -> Symbols {

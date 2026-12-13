@@ -1390,6 +1390,8 @@ extension EvaluationContext {
                 return try valueForAdding(value, .identity)
             case .text where !value.isFinite:
                 throw RuntimeErrorType.nonFiniteValue
+            case let .text(text) where text.continuesLine != nil:
+                return value
             case _ where state.childTypes.subtypes.contains(.text):
                 return .text(TextValue(
                     string: value.stringValue,

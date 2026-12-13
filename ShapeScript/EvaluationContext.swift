@@ -240,6 +240,14 @@ final class EvaluationContext {
                 new.userSymbols[name] = nil
             }
         }
+        if type.childTypes == .text {
+            new.symbols["text"] = Symbols.inlineText
+            if state.childTypes == .text {
+                for (name, value) in localOptionValues where type.options[name] != nil {
+                    new.define(name, as: .option(value))
+                }
+            }
+        }
         return new
     }
 

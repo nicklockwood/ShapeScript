@@ -112,7 +112,7 @@ extension Path {
         let attributedString = NSMutableAttributedString()
         for text in text {
             var string = text.string
-            if attributedString.length > 0 {
+            if attributedString.length > 0, text.continuesLine != true {
                 string = "\n\(string)"
             }
             attributedString.append(NSAttributedString(

@@ -76,6 +76,20 @@ text "We're number " 1 "!"
 text "We're number "           1            "!"
 ```
 
+## Inline Styling
+
+Use nested `text` blocks to change the color, font, or other text attributes within a line. This example draws “Hello World” on one line with “World” in red:
+
+```swift
+text {
+    text "Hello "
+    text {
+        color red
+        "World"
+    }
+}
+```
+
 ## Wrap Width
 
 By default, text is laid out on a single line unless you explicitly add line-breaks, either by splitting the text into multiple literals or by adding `\n` escape sequences.

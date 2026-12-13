@@ -130,6 +130,7 @@ public struct TextValue: Hashable, Sendable, Codable {
     public var color: Color?
     public var linespacing: Double?
     public var letterspacing: Double?
+    var continuesLine: Bool?
 
     public init(
         string: String,

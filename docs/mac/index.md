@@ -65,6 +65,7 @@
         - [SVG Paths](paths.md#svg-paths)
     - [Text](text.md)
         - [Interpolation](text.md#interpolation)
+        - [Inline Styling](text.md#inline-styling)
         - [Wrap Width](text.md#wrap-width)
         - [Size and Line Height](text.md#size-and-line-height)
         - [Line Spacing](text.md#line-spacing)
