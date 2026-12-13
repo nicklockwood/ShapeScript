@@ -518,6 +518,18 @@ final class SVGImportTests: XCTestCase {
 
     #if canImport(CoreText)
 
+    func testSVGGenericFontFallbackUsesTheStyledFamily() throws {
+        let actual = try load(svg("""
+        <text font-family="'MissingSVGFont123', MoNoSpAcE, serif"
+              font-size="10" font-weight="700" font-style="oblique">Hello World</text>
+        """)).paths(pretransformed: true)
+        let expected = try load(svg("""
+        <text font-family="Courier" font-size="10" font-weight="bold" font-style="italic">Hello World</text>
+        """)).paths(pretransformed: true)
+        XCTAssertFalse(actual.isEmpty)
+        XCTAssertEqual(actual, expected)
+    }
+
     func testSVGFontWarningsOnlyAfterExhaustingFallbacks() throws {
         try withSVG("""
         <svg>

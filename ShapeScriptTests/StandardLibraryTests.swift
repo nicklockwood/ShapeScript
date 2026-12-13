@@ -1017,6 +1017,29 @@ final class StandardLibraryTests: XCTestCase {
         XCTAssertTrue(scene.warnings.isEmpty)
     }
 
+    func testGenericFontFamiliesAndFallbacks() throws {
+        for (request, expected) in [
+            ("MoNoSpAcE", "Courier"),
+            ("sans-serif", "Helvetica"),
+            ("serif", "Times"),
+            ("MissingShapeScriptFont, monospace bold", "Courier-Bold"),
+            ("MissingShapeScriptFont, 'sans-serif' oblique, serif", "Helvetica-Oblique"),
+            ("serif, monospace", "Times"),
+        ] {
+            let program = try parse("""
+            font "\(request)"
+            print font.name
+            font "\(expected)"
+            print font.name
+            """)
+            let delegate = TestDelegate()
+            let scene = try evaluate(program, delegate: delegate)
+            XCTAssertEqual(delegate.log.count, 2, request)
+            XCTAssertEqual(delegate.log.first, delegate.log.last, request)
+            XCTAssertTrue(scene.warnings.isEmpty, request)
+        }
+    }
+
     func testFontStyleModifierUsesTheCurrentTextFont() throws {
         let delegate = TestDelegate()
         let scene = try evaluate(parse("""

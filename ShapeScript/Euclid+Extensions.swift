@@ -75,6 +75,36 @@ import AppKit
 import CoreText
 
 extension CTFont {
+    static func familyNames(in list: String) -> [String] {
+        list.split(separator: ",").map {
+            unquotedFamilyName(String($0))
+        }.filter { !$0.isEmpty }
+    }
+
+    static func unquotedFamilyName(_ name: String) -> String {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if name.count > 1, let quote = name.first, quote == "\"" || quote == "'", name.last == quote {
+            return String(name.dropFirst().dropLast())
+        }
+        return name
+    }
+
+    static func matching(_ name: String, size: CGFloat) -> CTFont? {
+        let name = switch name.lowercased() {
+        case "serif": "Times"
+        case "sans-serif": "Helvetica"
+        case "monospace": "Courier"
+        default: name
+        }
+        let font = CTFontCreateWithName(name as CFString, size, nil)
+        let fullName = CTFontCopyFullName(font) as String
+        // Core Text returns a fallback font if the requested name cannot be matched.
+        let names = [fullName, CTFontCopyPostScriptName(font) as String, CTFontCopyFamilyName(font) as String]
+        let lowercasedName = name.lowercased()
+        return names.contains { $0.lowercased() == lowercasedName } ||
+            fullName.lowercased().hasPrefix("\(lowercasedName) ") ? font : nil
+    }
+
     func withTraits(_ traits: CTFontSymbolicTraits, mask: CTFontSymbolicTraits) -> CTFont? {
         let requested = traits.intersection(mask)
         if CTFontGetSymbolicTraits(self).intersection(mask) == requested {

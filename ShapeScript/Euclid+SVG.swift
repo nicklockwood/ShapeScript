@@ -1042,23 +1042,11 @@ private extension SVGElement {
             }
             // Resolve relative sizes once before passing the computed style to children.
             style["font-size"] = String(size)
-            let families = (style["font-family"] ?? "serif").split(separator: ",").map {
-                $0.trimmingCharacters(in: .whitespacesAndNewlines.union(.init(charactersIn: "\"'")))
-            }
-            var font = CTFontCreateWithName("Times" as CFString, max(size, 0.001), nil)
-            var matchedFont = false
-            for family in families {
-                let name = ["serif": "Times", "sans-serif": "Helvetica", "monospace": "Courier"][family] ?? family
-                let descriptor = CTFontDescriptorCreateWithAttributes([kCTFontNameAttribute: name] as CFDictionary)
-                if let match = CTFontDescriptorCreateMatchingFontDescriptor(
-                    descriptor, [kCTFontNameAttribute as String] as Set as CFSet
-                ) {
-                    font = CTFontCreateWithFontDescriptor(match, max(size, 0.001), nil)
-                    matchedFont = true
-                    break
-                }
-            }
-            if !matchedFont {
+            let families = CTFont.familyNames(in: style["font-family"] ?? "serif")
+            let pointSize = max(size, 0.001)
+            let matchedFont = families.lazy.compactMap { CTFont.matching($0, size: pointSize) }.first
+            var font = matchedFont ?? CTFontCreateWithName("Times" as CFString, pointSize, nil)
+            if matchedFont == nil {
                 warn("Unknown SVG font '\(families.joined(separator: ", "))'", node)
             }
             var traits: CTFontSymbolicTraits = []
@@ -1066,13 +1054,7 @@ private extension SVGElement {
                 traits.insert(.traitBold)
             }
             if ["italic", "oblique"].contains(style["font-style"] ?? "") { traits.insert(.traitItalic) }
-            font = CTFontCreateCopyWithSymbolicTraits(
-                font,
-                max(size, 0.001),
-                nil,
-                traits,
-                [.traitBold, .traitItalic]
-            ) ?? font
+            font = font.withTraits(traits, mask: [.traitBold, .traitItalic]) ?? font
             var attributes: [NSAttributedString.Key: Any] = [
                 NSAttributedString.Key(kCTFontAttributeName as String): font,
             ]

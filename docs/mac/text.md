@@ -258,9 +258,11 @@ fill text "Hello World"
 
 **Note:** Some fonts are inherently much more detailed than others, and the text may take extra time to generate. You may want to set the [detail](options.md#detail) option to a lower value for text than you would for other geometry.
 
-The font name you provide must match a font that is already installed on your system. If no matching fonts are found then an error will be raised. To get a list of available fonts you can use the `fonts` command.
+You can use an installed font name or a generic family such as `serif` (Times), `sans-serif` (Helvetica), or `monospace` (Courier).
 
-Font names and style keywords are case-insensitive. Use `font "Times bold italic"` to select a styled face, or use `font "bold"` or `font "italic"` to add a style to the current font.
+Separate font names with commas to provide fallbacks. For example, `font "Menlo, monospace"` uses Menlo if it’s available and Courier otherwise. If none of the names match, ShapeScript uses the default font and shows a warning.
+
+Font names and style keywords are case-insensitive. Use `font "Times bold italic"` to select a styled face, or use `font "bold"` or `font "italic"` to add a style to the current font. You can also spell `italic` as `oblique`.
 
 ```swift
 font "Times italic"
