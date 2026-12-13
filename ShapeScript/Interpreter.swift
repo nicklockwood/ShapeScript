@@ -1326,6 +1326,9 @@ extension EvaluationContext {
     }
 
     func addValue(_ value: Value) throws {
+        if state.childTypes == .text, value.unpretransformed() == .void {
+            return
+        }
         if case let .list(values) = value, state.childTypes != .any,
            !(ValueType.point.isSubtype(of: state.childTypes) && value.isConvertible(to: .point))
         {
@@ -1395,7 +1398,7 @@ extension EvaluationContext {
             case _ where state.childTypes.subtypes.contains(.text):
                 return .text(TextValue(
                     string: value.stringValue,
-                    font: self.value(for: "font")?.stringValue ?? state.font,
+                    font: currentFont,
                     color: state.material.color,
                     linespacing: self.value(for: "linespacing")?.doubleValue,
                     letterspacing: self.value(for: "letterspacing")?.doubleValue

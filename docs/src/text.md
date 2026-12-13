@@ -260,6 +260,21 @@ fill text "Hello World"
 
 The font name you provide must match a font that is already installed on your system. If no matching fonts are found then an error will be raised. To get a list of available fonts you can use the `fonts` command.
 
+Font names and style keywords are case-insensitive. Use `font "Times bold italic"` to select a styled face, or use `font "bold"` or `font "italic"` to add a style to the current font.
+
+```swift
+font "Times italic"
+text {
+    text "Hello "
+    text {
+        font "bold"
+        "World"
+    }
+}
+```
+
+In this example, “Hello” is italic and “World” is bold italic. If a font family lacks the requested face, ShapeScript keeps the base face and shows a warning.
+
 This script uses the `fonts` command to print the names of all available fonts in the [console](debugging.md#logging):
 
 ```swift

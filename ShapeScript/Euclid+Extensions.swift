@@ -71,6 +71,24 @@ import AppKit
 #endif
 
 #if canImport(CoreText)
+
+import CoreText
+
+extension CTFont {
+    func withTraits(_ traits: CTFontSymbolicTraits, mask: CTFontSymbolicTraits) -> CTFont? {
+        let requested = traits.intersection(mask)
+        if CTFontGetSymbolicTraits(self).intersection(mask) == requested {
+            return self
+        }
+        guard let font = CTFontCreateCopyWithSymbolicTraits(self, 0, nil, traits, mask),
+              CTFontGetSymbolicTraits(font).intersection(mask) == requested
+        else {
+            return nil
+        }
+        return font
+    }
+}
+
 extension NSAttributedString {
     convenience init(
         string: String,
@@ -97,6 +115,7 @@ extension NSAttributedString {
         self.init(string: string, attributes: attributes)
     }
 }
+
 #endif
 
 extension Path {

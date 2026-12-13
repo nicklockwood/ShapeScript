@@ -1002,6 +1002,60 @@ final class StandardLibraryTests: XCTestCase {
         XCTAssertEqual(delegate.log, ["Arial"])
     }
 
+    #if canImport(CoreText)
+
+    func testFontStyleModifiersAndNamesAreCaseInsensitive() throws {
+        let program = try parse("""
+        font "hELvETiCa iTaLiC bOlD"
+        print font.name
+        font "HELVETICA-BOLDOBLIQUE"
+        print font.name
+        """)
+        let delegate = TestDelegate()
+        let scene = try evaluate(program, delegate: delegate)
+        XCTAssertEqual(delegate.log, ["Helvetica Bold Oblique", "Helvetica Bold Oblique"])
+        XCTAssertTrue(scene.warnings.isEmpty)
+    }
+
+    func testFontStyleModifierUsesTheCurrentTextFont() throws {
+        let delegate = TestDelegate()
+        let scene = try evaluate(parse("""
+        font "Courier"
+        text {
+            font "Helvetica italic"
+            text "Hello "
+            text {
+                font "BOLD"
+                print font.name
+                "World"
+            }
+            text "!"
+        }
+        """), delegate: delegate)
+        let geometry = try XCTUnwrap(scene.children.first)
+        guard case let .text(text) = geometry.type else {
+            return XCTFail("Expected text geometry")
+        }
+        XCTAssertEqual(text.text.map(\.font), ["Helvetica Oblique", "Helvetica Bold Oblique", "Helvetica Oblique"])
+        XCTAssertEqual(delegate.log, ["Helvetica Bold Oblique"])
+        XCTAssertTrue(scene.warnings.isEmpty)
+    }
+
+    func testUnavailableFontStyleKeepsTheImportedFace() throws {
+        let program = try parse("""
+        font "EdgeOfTheGalaxyRegular-OVEa6.otf bold"
+        print font.name
+        font "edge of the galaxy regular"
+        print font.name
+        """)
+        let delegate = TestDelegate()
+        let scene = try evaluate(program, delegate: delegate)
+        XCTAssertEqual(delegate.log, ["Edge of the Galaxy Regular", "Edge of the Galaxy Regular"])
+        XCTAssertEqual(scene.warnings, ["Font 'Edge of the Galaxy Regular' does not support style 'bold' on line 1."])
+    }
+
+    #endif
+
     func testLoadSameFontFileTwice() throws {
         #if canImport(CoreGraphics)
         let program = try parse("""

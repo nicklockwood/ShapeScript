@@ -659,7 +659,7 @@ extension Value {
         case (.string, .font):
             return try self.as(.string, in: context).flatMap {
                 let name = $0.stringValue
-                return try .string(context?.resolveFont(name) ?? name)
+                return try .font(context?.resolveStyledFont(name) ?? name)
             }
         case (.string, .number):
             return Double(stringValue).map { .number($0) }

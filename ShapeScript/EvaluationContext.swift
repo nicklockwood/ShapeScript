@@ -555,41 +555,87 @@ extension EvaluationContext {
         return Array(Set(options)).sorted()
     }
 
+    var currentFont: String {
+        value(for: "font")?.stringValue ?? state.font
+    }
+
     func resolveFont(_ name: String, at location: SourceLocation? = nil) throws -> String {
+        try resolveFont(name, at: location, fallback: nil)
+    }
+
+    func resolveStyledFont(_ name: String, at location: SourceLocation? = nil) throws -> String {
+        try resolveFont(name, at: location) { try self.fontWithStyleModifiers($0, at: location) }
+    }
+
+    private func resolveFont(
+        _ name: String,
+        at location: SourceLocation?,
+        fallback: ((String) throws -> String?)?
+    ) throws -> String {
         let name = name
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .replacingOccurrences(of: "\t", with: " ")
             .replacingOccurrences(of: "  ", with: " ")
-        guard URL(fileURLWithPath: name).isFontFile else {
-            #if canImport(CoreGraphics) && canImport(CoreText)
-            if importCache.fonts.contains(name) {
-                return name
-            }
-            let font = CTFontCreateWithName(name as CFString, 1, nil)
-            let fullName = CTFontCopyFullName(font) as String
-            // CTFontCreateWithName always returns a value even for an empty string
-            // so use a basic heuristic to make sure we got the font that we requested
-            let lowercasedFullName = fullName.lowercased()
-            let lowercasedName = name.lowercased()
-            guard lowercasedFullName == lowercasedName ||
-                (CTFontCopyPostScriptName(font) as String).lowercased() == lowercasedName ||
-                lowercasedFullName.hasPrefix("\(lowercasedName) ")
-            else {
-                guard !name.isEmpty else {
-                    throw RuntimeErrorType.unknownFont(name, options: fontNames)
-                }
-                warn("Unknown font '\(name)'", at: location)
-                return ""
+        if URL(fileURLWithPath: name).isFontFile {
+            guard case let .font(fullName) = try importFile(at: name, warningLocation: location) else {
+                preconditionFailure()
             }
             return fullName
-            #else
-            return name
-            #endif
         }
-        guard case let .font(fullName) = try importFile(at: name, warningLocation: location) else {
-            preconditionFailure()
+        #if canImport(CoreGraphics) && canImport(CoreText)
+        guard !name.isEmpty else {
+            throw RuntimeErrorType.unknownFont(name, options: fontNames)
         }
-        return fullName
+        if let imported = importCache.fonts.first(where: { $0.caseInsensitiveCompare(name) == .orderedSame }) {
+            return imported
+        }
+        let font = CTFontCreateWithName(name as CFString, 1, nil)
+        let fullName = CTFontCopyFullName(font) as String
+        // Core Text returns a fallback font if the requested name cannot be matched.
+        let lowercasedFullName = fullName.lowercased()
+        let lowercasedName = name.lowercased()
+        if lowercasedFullName == lowercasedName ||
+            (CTFontCopyPostScriptName(font) as String).lowercased() == lowercasedName ||
+            lowercasedFullName.hasPrefix("\(lowercasedName) ")
+        {
+            return fullName
+        }
+        if let match = try fallback?(name) {
+            return match
+        }
+        warn("Unknown font '\(name)'", at: location)
+        return ""
+        #else
+        return name
+        #endif
+    }
+
+    private func fontWithStyleModifiers(_ name: String, at location: SourceLocation?) throws -> String? {
+        #if canImport(CoreText)
+        let modifiers: [String: CTFontSymbolicTraits] = ["bold": .traitBold, "italic": .traitItalic]
+        var words = name.split(whereSeparator: \.isWhitespace)
+        var traits: CTFontSymbolicTraits = []
+        while let word = words.last, let trait = modifiers[word.lowercased()] {
+            traits.insert(trait)
+            words.removeLast()
+        }
+        guard !traits.isEmpty else { return nil }
+        let baseName = words.last.map { String(name[..<$0.endIndex]) } ?? ""
+        let base = try baseName.isEmpty ? currentFont : resolveFont(baseName, at: location)
+        if !baseName.isEmpty, base.isEmpty { return base }
+
+        let font = CTFontCreateWithName(base as CFString, 1, nil)
+        let styleMask: CTFontSymbolicTraits = [.traitBold, .traitItalic]
+        let style = CTFontGetSymbolicTraits(font).intersection(styleMask).union(traits)
+        if let styled = font.withTraits(style, mask: styleMask) {
+            return CTFontCopyFullName(styled) as String
+        }
+        let requested = name.dropFirst(baseName.count).trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        warn("Font '\(CTFontCopyFullName(font))' does not support style '\(requested)'", at: location)
+        return base
+        #else
+        return nil
+        #endif
     }
 
     func discoveredImports(count: Int) {
@@ -769,6 +815,7 @@ extension EvaluationContext {
     }
 
     #if canImport(SceneKit)
+
     /// Resolve model assets through the document delegate, just like explicit texture imports.
     /// This restores security-scoped access and registers the files for change monitoring.
     func resolveTextures(in node: SCNNode, relativeTo modelURL: URL) throws {
@@ -812,6 +859,7 @@ extension EvaluationContext {
             try resolveTextures(in: child, relativeTo: modelURL)
         }
     }
+
     #endif
 
     private func loadMesh(

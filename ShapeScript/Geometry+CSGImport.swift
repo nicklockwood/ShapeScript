@@ -1600,9 +1600,7 @@ private struct CSGImporter {
         case "bolditalic", "boldoblique": [.traitBold, .traitItalic]
         default: nil
         }
-        if let traits, let font = CTFontCreateCopyWithSymbolicTraits(
-            base, 1, nil, traits, [.traitBold, .traitItalic]
-        ) {
+        if let traits, let font = base.withTraits(traits, mask: [.traitBold, .traitItalic]) {
             return CTFontCopyPostScriptName(font) as String
         }
         #endif
