@@ -272,7 +272,7 @@ else
 
 * ShapeScript can switch over any type of value, not just integers.
 * Cases do not *fall through* in ShapeScript - only one case will be evaluated for any given value.
-* Case bodies are not delimited with a colon, just a line break.
+* A line break separates the pattern from the body in a multiline case.
 * Each case body defines its own [scope](scope.md) - there is no need for additional braces.
 * ShapeScript's default case is called `else` instead of `default`.
 
@@ -288,6 +288,16 @@ case 3
 ```
 
 When switching over an [enum](literals.md#enums), you must handle every case or include an `else` clause. ShapeScript checks coverage before running a case body, so a missing case will result in an error even when the current value matches a branch.
+
+You can put a case's body on the same line as its pattern. If the case has no body on the following lines, the first expression is the pattern and the rest is the body. Put a grouped pattern in parentheses when using this form, or when you want that case to have an empty body.
+
+```swift
+define label switch value {
+case (1 2) "low"
+case 3 "medium"
+else "high"
+}
+```
 
 ## Conditional Defines
 

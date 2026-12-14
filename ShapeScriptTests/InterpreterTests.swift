@@ -4926,6 +4926,29 @@ final class InterpreterTests: XCTestCase {
         XCTAssertEqual(delegate.log, ["b"])
     }
 
+    func testSwitchInlineBodyRunsOnlyForTheMatchingCase() throws {
+        let delegate = TestDelegate()
+        _ = try evaluate(parse("""
+        switch 2 {
+        case 1 print "unmatched"
+        case (2 3) print "matched"
+        case 4 print "unmatched"
+        }
+        """), delegate: delegate)
+        XCTAssertEqual(delegate.log, ["matched"])
+    }
+
+    func testSwitchPreservesAnEmptyParenthesizedTuplePattern() throws {
+        let delegate = TestDelegate()
+        _ = try evaluate(parse("""
+        switch (false true) {
+        case (false true)
+        else print "unmatched"
+        }
+        """), delegate: delegate)
+        XCTAssertTrue(delegate.log.isEmpty)
+    }
+
     func testSwitchCaseRangeMatchesAnglesAsNumbers() {
         let program = """
         define turn rotation(0.5)

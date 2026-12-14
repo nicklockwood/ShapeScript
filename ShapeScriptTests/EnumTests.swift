@@ -329,6 +329,24 @@ final class EnumTests: XCTestCase {
         XCTAssertEqual(delegate.log, ["compact", "compact", "wide"])
     }
 
+    func testEnumSwitchCanProduceInlineValues() throws {
+        let delegate = TestDelegate()
+        _ = try evaluate(parse("""
+        define finish enum {
+            matte
+            satin
+        }
+        for selected in finish {
+            define label switch selected {
+            case matte "flat"
+            case satin "smooth"
+            }
+            print label
+        }
+        """), delegate: delegate)
+        XCTAssertEqual(delegate.log, ["flat", "smooth"])
+    }
+
     func testNonexhaustiveEnumSwitchFailsBeforeRunningAMatchingCase() throws {
         let source = """
         define finish enum {

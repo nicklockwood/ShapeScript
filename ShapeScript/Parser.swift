@@ -209,6 +209,39 @@ private extension TokenType {
     }
 }
 
+private extension Expression {
+    init?(tuple expressions: ArraySlice<Expression>) {
+        guard let first = expressions.first, let last = expressions.last else { return nil }
+        self = expressions.count == 1 ? first : Expression(
+            type: .tuple(Array(expressions)), range: first.range.lowerBound ..< last.range.upperBound
+        )
+    }
+}
+
+private extension CaseStatement {
+    mutating func splitInlineBody() {
+        // Parenthesized patterns and calls have delimiters outside the tuple's elements.
+        guard case let .tuple(expressions) = pattern.type,
+              let first = expressions.first, let last = expressions.last,
+              pattern.range == first.range.lowerBound ..< last.range.upperBound,
+              let bodyStart = expressions.dropFirst().first,
+              let result = Expression(tuple: expressions.dropFirst())
+        else { return }
+
+        let type: StatementType = if case let .identifier(name) = bodyStart.type {
+            .command(
+                Identifier(name: name, range: bodyStart.range),
+                Expression(tuple: expressions.dropFirst(2))
+            )
+        } else {
+            .expression(result.type)
+        }
+        pattern = first
+        body = Block(statements: [Statement(type: type, range: result.range)], range: result.range)
+        range = range.lowerBound ..< result.range.upperBound
+    }
+}
+
 private extension ArraySlice<Token> {
     func validateNestingDepth() throws {
         var depth = 0
@@ -447,6 +480,8 @@ private extension ArraySlice<Token> {
                     caseStatement.range = range
                     cases[cases.count - 1] = caseStatement
                 }
+            } else if defaultCase == nil, let index = cases.indices.last {
+                cases[index].splitInlineBody()
             }
             statements.removeAll()
         }
@@ -778,15 +813,7 @@ private extension ArraySlice<Token> {
         if allowLinebreaks {
             appendLineExpressions()
         }
-        switch expressions.count {
-        case 0:
-            return nil
-        case 1:
-            return expressions[0]
-        default:
-            let range = expressions[0].range.lowerBound ..< expressions.last!.range.upperBound
-            return Expression(type: .tuple(expressions), range: range)
-        }
+        return Expression(tuple: expressions[...])
     }
 
     mutating func readStatementType() throws -> StatementType? {
