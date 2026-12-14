@@ -699,6 +699,8 @@ extension ValueType {
             type.memberTypes
         case let .object(members):
             members
+        case let .enumCase(enumeration):
+            ["name": .string, "value": enumeration.valueType]
         case .color:
             memberProperties.mapValues { .finite($0.type) }
         case .material, .rotation, .mesh, .polygon, .point, .range, .partialRange:
@@ -725,7 +727,7 @@ extension ValueType {
         case .rotation: [.rotationAxisAngle, .rotationEuler]
         case .constrained, .texture, .boolean, .font, .number, .radians, .halfturns,
              .string, .text, .bounds, .range, .partialRange,
-             .object, .union, .tuple, .list, .any:
+             .object, .union, .tuple, .list, .any, .enumCase:
             []
         }
     }
@@ -739,6 +741,12 @@ extension ValueType {
             return .boolean
         }
         switch self {
+        case let .enumCase(enumeration):
+            switch name {
+            case "name": return .string
+            case "value": return enumeration.valueType
+            default: return nil
+            }
         case let .constrained(type, _):
             return type.memberType(name)
         case let .list(type):
@@ -801,7 +809,7 @@ private extension ValueType {
         case .font: .font
         case .text: .text
         case .boolean, .number, .radians, .halfturns,
-             .object, .union, .tuple, .list, .any:
+             .object, .union, .tuple, .list, .any, .enumCase:
             [:]
         }
     }
@@ -885,6 +893,8 @@ extension Value {
             return values.keys.sorted()
         case let .objectEntry(entry):
             return entry.tuple.members + ["name", "value"]
+        case .enumCase:
+            return ["name", "value"]
         case let .pretransformed(value):
             return value.members
         case .boolean, .number, .radians, .halfturns:
@@ -900,6 +910,9 @@ extension Value {
     func member(_ name: String, isCancelled: @escaping CancellationHandler) throws -> Value? {
         if case let .pretransformed(value) = self {
             return try value.member(name, isCancelled: isCancelled).map { .pretransformed($0) }
+        }
+        if name == "value", case let .enumCase(value) = unwrapped(recursive: true) {
+            return try value.memberValue
         }
         if case let .objectEntry(entry) = unwrapped(recursive: true) {
             switch name {
@@ -953,6 +966,12 @@ extension Value {
             return .boolean(isFinite)
         }
         switch self {
+        case let .enumCase(value):
+            switch name {
+            case "name": return .string(value.name)
+            case "value": return try? value.memberValue
+            default: return nil
+            }
         case let .list(values):
             switch name {
             case "count": return .number(Double(values.count))
@@ -1023,7 +1042,7 @@ extension Value {
             guard let values = range.stride.map(Array.init) else { fallthrough }
             return -values.endIndex ..< values.endIndex
         case .boolean, .texture, .number, .radians, .halfturns, .material, .rotation,
-             .string, .font, .text, .path, .mesh, .polygon, .point, .bounds, .object:
+             .string, .font, .text, .path, .mesh, .polygon, .point, .bounds, .object, .enumCase:
             return 0 ..< 0
         case let .pretransformed(value):
             return value.indices
@@ -1063,7 +1082,7 @@ extension Value {
         case let .pretransformed(value):
             return value[index].map { .pretransformed($0) }
         case .boolean, .texture, .number, .radians, .halfturns, .material, .rotation,
-             .string, .font, .text, .path, .mesh, .polygon, .point, .bounds, .object:
+             .string, .font, .text, .path, .mesh, .polygon, .point, .bounds, .object, .enumCase:
             return nil
         }
     }

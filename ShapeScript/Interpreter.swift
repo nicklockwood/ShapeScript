@@ -530,6 +530,7 @@ final class UserBlock: @unchecked Sendable {
     let baseURL: URL?
     let symbols: Symbols
     let returnType: ValueType
+    let deferredOptions: Set<String>
     let declarationContext: EvaluationContext
 
     init(
@@ -539,6 +540,7 @@ final class UserBlock: @unchecked Sendable {
         baseURL: URL?,
         symbols: Symbols,
         returnType: ValueType,
+        deferredOptions: Set<String>,
         declarationContext: EvaluationContext
     ) {
         self.block = block
@@ -547,6 +549,7 @@ final class UserBlock: @unchecked Sendable {
         self.baseURL = baseURL
         self.symbols = symbols
         self.returnType = returnType
+        self.deferredOptions = deferredOptions
         self.declarationContext = declarationContext
     }
 
@@ -559,8 +562,10 @@ final class UserBlock: @unchecked Sendable {
             context.sourceIndex = sourceIndex
             block.statements.gatherDefinitions(in: context)
             for statement in block.statements {
-                if statement.isOption {
-                    try statement.evaluateOptionDefault(in: context)
+                if case let .option(name, _) = statement.type {
+                    try statement.evaluateOptionDefault(
+                        in: context, validateOverride: deferredOptions.contains(name.name)
+                    )
                 } else {
                     try statement.evaluate(in: context)
                 }
@@ -639,7 +644,7 @@ final class UserBlock: @unchecked Sendable {
                         $0.transformed(by: context.state.transform)
                     case .color, .texture, .material, .boolean, .number, .radians,
                          .halfturns, .vector, .size, .rotation, .string, .font, .text,
-                         .point, .tuple, .range, .bounds, .object, .pretransformed:
+                         .point, .tuple, .range, .bounds, .object, .pretransformed, .enumCase:
                         $0
                     }
                 })
@@ -668,7 +673,7 @@ final class UserBlock: @unchecked Sendable {
                     case .color, .texture, .material, .boolean, .number, .radians,
                          .halfturns, .vector, .size, .rotation, .string, .font, .text,
                          .polygon, .point, .tuple, .range, .bounds, .object, .pretransformed, .list,
-                         .objectEntry:
+                         .objectEntry, .enumCase:
                         throw RuntimeErrorType.custom(
                             "Blocks that return \(aOrAn($0.errorDescription)) " +
                                 "value cannot be assigned a name"
@@ -1051,13 +1056,28 @@ extension Program {
         statements.gatherDefinitions(in: context)
         do {
             var unusedOptions = Set(options.keys)
-            for statement in statements where statement.isOption {
+            var deferredOptions = Set<String>()
+            func evaluateOption(_ statement: Statement) throws {
                 try statement.applyOptionOverride(
                     from: options,
                     unusedOptions: &unusedOptions,
                     in: context
                 )
                 try statement.evaluateOptionDefault(in: context)
+            }
+            for statement in statements where statement.isOption {
+                if case let .option(name, expression) = statement.type,
+                   (try? expression.staticType(in: context))?.contains(where: {
+                       if case .enumCase = $0 { return true }
+                       return false
+                   }) == true
+                {
+                    // A script enum's cases are available once its declaration has executed.
+                    deferredOptions.insert(name.name)
+                    unusedOptions.remove(name.name)
+                } else {
+                    try evaluateOption(statement)
+                }
             }
             if let name = unusedOptions.sorted().first {
                 throw ParserError(.custom(
@@ -1066,8 +1086,12 @@ extension Program {
                     at: nil
                 ))
             }
-            for statement in statements where !statement.isOption {
-                try statement.evaluate(in: context)
+            for statement in statements {
+                if case let .option(name, _) = statement.type {
+                    if deferredOptions.contains(name.name) { try evaluateOption(statement) }
+                } else {
+                    try statement.evaluate(in: context)
+                }
             }
         } catch is EvaluationCancelled {}
     }
@@ -1131,7 +1155,7 @@ private func evaluateParameters(
                 at: param.range
             )
             break loop
-        case .function, .block, .property, .constant, .option, .placeholder:
+        case .function, .block, .property, .constant, .option, .placeholder, .enumeration:
             try values.append((i, param.evaluate(in: context)))
         }
     }
@@ -1215,6 +1239,8 @@ private func evaluateParameter(
 extension Definition {
     nonisolated func evaluate(in context: EvaluationContext) throws -> Symbol {
         switch type {
+        case let .enumeration(name, block):
+            return try .enumeration(evaluateEnum(name, block, in: context))
         case let .expression(expression):
             let context = context.pushDefinition()
             let value = try expression.evaluate(in: context).unwrapped(recursive: true)
@@ -1279,6 +1305,16 @@ extension Definition {
             {
                 symbols.merge(.definition) { $1 }
             }
+            // Options using an enum declared inside the block are resolved when the block runs.
+            let deferredOptions = options.filter { _, type in
+                type.contains {
+                    if case let .enumCase(enumeration) = $0 { return !enumeration.isResolved }
+                    return false
+                }
+            }.keys
+            for name in deferredOptions {
+                options[name] = .any
+            }
             let userBlock = UserBlock(
                 block: block,
                 source: source,
@@ -1286,6 +1322,7 @@ extension Definition {
                 baseURL: baseURL,
                 symbols: .definition + symbols,
                 returnType: returnType,
+                deferredOptions: Set(deferredOptions),
                 declarationContext: context
             )
             return .block(.init(symbols, options, childTypes, returnType)) { context in
@@ -1298,7 +1335,7 @@ extension Definition {
 private extension Definition {
     var importCount: Int {
         switch type {
-        case let .block(block), let .function(_, block):
+        case let .block(block), let .function(_, block), let .enumeration(_, block):
             block.importCount
         case let .expression(expression):
             expression.importCount
@@ -1307,7 +1344,7 @@ private extension Definition {
 
     func usesSymbol(_ name: String) -> Bool {
         switch type {
-        case let .block(block), let .function(_, block):
+        case let .block(block), let .function(_, block), let .enumeration(_, block):
             block.usesSymbol(name)
         case let .expression(expression):
             expression.usesSymbol(name)
@@ -1527,6 +1564,9 @@ extension Statement {
             }
             let symbol = context.symbol(for: name).map { parameter == nil ? $0.getter : $0.setter }
             guard let symbol else {
+                if parameter == nil, let value = context.enumCase(named: name) {
+                    return try RuntimeError.wrap(context.addValue(value), at: range)
+                }
                 throw RuntimeError(
                     .unknownSymbol(name, options: context.commandSymbols),
                     at: identifier.range
@@ -1595,6 +1635,8 @@ extension Statement {
                     value = try .tuple([value, parameter.evaluate(in: context)])
                 }
                 try RuntimeError.wrap(context.addValue(value), at: range)
+            case let .enumeration(enumeration):
+                throw RuntimeError(enumeration.missingCase, at: identifier.range)
             case .placeholder:
                 throw RuntimeError(.forwardReference(name), at: identifier.range)
             }
@@ -1619,7 +1661,7 @@ extension Statement {
             case .color, .texture, .material, .boolean, .number,
                  .radians, .halfturns, .vector, .size, .rotation,
                  .string, .font, .text, .path, .polygon, .point,
-                 .tuple, .range, .bounds, .object, .pretransformed, .list, .objectEntry:
+                 .tuple, .range, .bounds, .object, .pretransformed, .list, .objectEntry, .enumCase:
                 break
             }
             try RuntimeError.wrap(context.addValue(value), at: range)
@@ -1633,7 +1675,7 @@ extension Statement {
             case .block:
                 // In case of recursion
                 context.define(identifier.name, as: .block(.init([:], [:], .void, .any)) { _ in .void })
-            case .expression:
+            case .expression, .enumeration:
                 break
             }
             try context.define(identifier.name, as: SymbolPair(getter: definition.evaluate(in: context)))
@@ -1644,7 +1686,7 @@ extension Statement {
 }
 
 private extension Statement {
-    func evaluateOptionDefault(in context: EvaluationContext) throws {
+    func evaluateOptionDefault(in context: EvaluationContext, validateOverride: Bool = false) throws {
         guard case let .option(identifier, expression) = type else {
             preconditionFailure()
         }
@@ -1653,8 +1695,15 @@ private extension Statement {
         defer {
             context.sourceIndex = sourceIndex
         }
-        if context.localOptionValues[identifier.name] != nil {
-            // Ignore default
+        if let override = context.localOptionValues[identifier.name] {
+            guard validateOverride else { return }
+            let type = try expression.staticType(in: context)
+            guard let value = try RuntimeError.wrap(override.as(type, in: context), at: expression.range) else {
+                throw RuntimeError(.typeMismatch(
+                    for: identifier.name, index: 0, expected: type, got: override.typeForError
+                ), at: expression.range)
+            }
+            context.define(identifier.name, as: .option(value))
         } else {
             try context.define(identifier.name, as: .constant(expression.evaluate(in: context)))
         }
@@ -1765,6 +1814,7 @@ extension Expression {
             return .color(color)
         case let .identifier(name):
             guard let symbol = context.symbol(for: name)?.getter else {
+                if let value = context.enumCase(named: name) { return value }
                 throw RuntimeError(
                     .unknownSymbol(name, options: context.expressionSymbols),
                     at: range
@@ -1800,6 +1850,8 @@ extension Expression {
                 return try value.as(type.returnType.preservingAngleUnits, in: context) ?? value
             case let .constant(value), let .option(value):
                 return value
+            case let .enumeration(enumeration):
+                throw RuntimeError(enumeration.missingCase, at: range)
             case .placeholder:
                 throw RuntimeError(.forwardReference(name), at: range)
             }
@@ -1881,7 +1933,7 @@ extension Expression {
                 }
                 try RuntimeError.wrap(setter(instance, context), at: range)
                 return type.isSubtype(of: context.state.childTypes) ? instance : .void
-            case .function((.void, _), _):
+            case .function((.void, _), _), .enumeration:
                 throw RuntimeError(.unexpectedArgument(for: name, max: 0), at: block.range)
             case let .function((type, _), fn):
                 guard let instance = try block.evaluate(as: type, in: context) else {
@@ -1949,7 +2001,7 @@ extension Expression {
             let end = try rhs.evaluate(as: .finite(.number), for: "to", index: 1, in: context)
             return .range(RangeValue(from: start.doubleValue, to: end.doubleValue))
         case let .infix(lhs, .step, rhs):
-            let source = try lhs.evaluate(in: context).unwrapped(recursive: true)
+            let source = try lhs.evaluateIterable(in: context).unwrapped(recursive: true)
             let stepType = ValueType.constrained(.finite(.number), .nonZero(subject: "Step value"))
             let step = try rhs.evaluate(as: stepType, for: "step", index: 1, in: context).doubleValue
             if case let .range(range) = source {
@@ -1997,14 +2049,15 @@ extension Expression {
             default:
                 return .boolean(rhs[lhs.stringValue, context.isCancelled] != nil)
             }
-        case let .infix(lhs, .equal, rhs):
-            let lhs = try lhs.evaluate(in: context)
-            let rhs = try rhs.evaluate(in: context)
-            return .boolean(lhs.value == rhs.value)
-        case let .infix(lhs, .unequal, rhs):
-            let lhs = try lhs.evaluate(in: context)
-            let rhs = try rhs.evaluate(in: context)
-            return .boolean(lhs.value != rhs.value)
+        case let .infix(lhs, op, rhs) where op == .equal || op == .unequal:
+            let left = try lhs.evaluate(in: context).unwrapped(recursive: true).unpretransformed()
+            let right = try rhs.evaluate(in: context).unwrapped(recursive: true).unpretransformed()
+            let equal: Bool = if case let .enumCase(left) = left, case let .enumCase(right) = right {
+                try RuntimeError.wrap(left.equals(right), at: range)
+            } else {
+                left.value == right.value
+            }
+            return .boolean(op == .equal ? equal : !equal)
         case let .infix(lhs, .and, rhs):
             return try .boolean(lhs.evaluate(
                 as: .boolean,
@@ -2177,6 +2230,9 @@ extension Expression {
                 throw RuntimeErrorType.custom(message)
             }
         case let .member(expression, member):
+            if let enumeration = expression.enumDeclaration(in: context) {
+                return try RuntimeError.wrap(enumeration.qualifiedMember(member.name), at: member.range)
+            }
             let value = try expression.evaluate(in: context)
             if let memberValue = try RuntimeError.wrap(
                 value.member(member.name, isCancelled: context.isCancelled), at: member.range
@@ -2186,6 +2242,10 @@ extension Expression {
             // TODO: if hasMember() == true, should we return void instead of an error?
             throw RuntimeError(.unknownMember(member.name, of: value), at: member.range)
         case let .subscript(lhs, rhs):
+            if let enumeration = lhs.enumDeclaration(in: context) {
+                let name = try rhs.evaluate(as: .string, for: "index", in: context).stringValue
+                return try RuntimeError.wrap(enumeration.qualifiedMember(name), at: rhs.range)
+            }
             let originalValue = try lhs.evaluate(in: context)
             let value = originalValue.materializedPathValue
             let indexType = ValueType.finite(.union([.number, .range, .partialRange, .string]))
@@ -2272,7 +2332,7 @@ extension Expression {
             }
             return .pretransformed(Array(context.state.children[oldChildren.count...]))
         case let .forloop(identifier, in: expression, block):
-            let value = try expression.evaluate(in: context)
+            let value = try expression.evaluateIterable(in: context)
             guard let sequence = value.sequenceValue else {
                 throw RuntimeError(
                     .typeMismatch(
@@ -2302,11 +2362,17 @@ extension Expression {
             let oldChildren = context.state.children
             defer { context.state.children = oldChildren }
             try context.pushScope { context in
-                let value = try condition.evaluate(
+                var value = try condition.evaluate(
                     as: .any,
                     for: "switch condition",
                     in: context
                 )
+                if case let .enumCase(enumCase) = value.unwrapped(recursive: true).unpretransformed() {
+                    if enumCase.candidates.count > 1 {
+                        throw RuntimeError(enumCase.ambiguity, at: condition.range)
+                    }
+                    value = .enumCase(enumCase)
+                }
                 if let lastCaseBody = cases.last?.body {
                     for statement in lastCaseBody.statements {
                         if case let .command(identifier, nil) = statement.type,

@@ -438,6 +438,7 @@ extension Value: Loggable {
         case let .bounds(bounds): bounds
         case let .object(object): object
         case let .objectEntry(entry): entry
+        case let .enumCase(value): (try? value.displayValue.loggableValue) ?? value.name
         case let .pretransformed(values): values
         }
     }
@@ -451,18 +452,9 @@ extension Value: Loggable {
     }
 
     var printArguments: [AnyHashable] {
-        func formatEntries(_ value: Value) -> Value {
-            switch value {
-            case let .objectEntry(entry):
-                .string(NameValue(name: entry.name, value: formatEntries(entry.value)).logDescription)
-            case let .tuple(values): .tuple(values.map(formatEntries))
-            case let .list(values): .list(values.map(formatEntries))
-            case let .object(values): .object(values.mapValues(formatEntries))
-            case let .pretransformed(value): .pretransformed(formatEntries(value))
-            default: value
-            }
+        get throws {
+            let arguments = try displayValue.values
+            return Value.tuple(arguments).materializedPathValue.tupleValue
         }
-        let arguments = formatEntries(self).values
-        return Value.tuple(arguments).materializedPathValue.tupleValue
     }
 }

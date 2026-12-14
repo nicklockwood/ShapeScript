@@ -295,5 +295,59 @@ for entry in data {
 
 **Note:** object members are *unordered*, meaning that the order in which they are defined has no special significance. When looping through members of an object, the order will be alphabetical rather than reflecting the order in which the members were defined.
 
+## Enums
+
+Use `enum` to give a setting a fixed set of named choices. Each line declares one case. A block option can use an enum case as its default to specify which enum it accepts.
+
+```swift
+define surfaceFinish enum {
+    matte
+    satin
+}
+
+define panel {
+    option finish surfaceFinish.matte
+    print finish
+}
+
+panel {
+    finish satin
+}
+```
+
+Cases are values of their own enum type, even when cases from different enums have the same name or value. You can use a case name on its own when the enum is in [scope](scope.md). If several enums have a case with that name, ShapeScript will try to disambiguate from the expected type. You can also use a fully-qualified name such as `surfaceFinish.satin` to resolve the ambiguity.
+
+By default, the value of each case is its name. You can also give cases explicit values, such as the available thicknesses for a panel:
+
+```swift
+define panelThickness enum {
+    thin 2
+    standard 4
+    thick 6
+}
+
+print thin          // 2
+print standard.name // standard
+print thick.value   // 6
+```
+
+Case values can be any type, including colors and vectors. Cases in a given enum should all be of the same type. You can use an [expression](expressions.md) for the value. Printing a case or using it inside a [text](text.md) block displays its value. You can also use the `.value` member to access the value explicitly.
+
+Use `cases` to get a list of enum cases in the order you declared them. You can also loop over the enum directly:
+
+```swift
+print panelThickness.cases // 2 4 6
+
+for thickness in panelThickness {
+    print thickness.name // thin, standard, thick
+}
+```
+
+A case named `cases` takes precedence over the list member. You can still use a loop to visit every case.
+
+When an option expects an enum case, you can pass its name as a string or pass its value directly. ShapeScript can convert the input to the enum's value type when a conversion is available. For example, `"thin"`, `"2"`, and `2` all select `panelThickness.thin` in an option that expects a `panelThickness`.
+
+If the input matches more than one case in that enum, ShapeScript reports an ambiguity. This can happen when one case's name is another case's value, or when cases share a value. Use the qualified case name to choose the one you want.
+
 ---
 [Index](index.md) | Next: [Symbols](symbols.md)

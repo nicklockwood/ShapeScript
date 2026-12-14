@@ -21,7 +21,7 @@ public let stdlibSymbols: Set<String> = {
         switch symbol.setter {
         case let .block(type, _):
             keys.formUnion(type.options.keys)
-        case .function, .property, .constant, .option, .placeholder:
+        case .function, .property, .constant, .option, .placeholder, .enumeration:
             break
         }
     }
@@ -306,7 +306,7 @@ extension Symbols {
                     []
                 case .color, .texture, .material, .boolean, .number, .radians,
                      .halfturns, .vector, .size, .rotation, .string, .font, .text,
-                     .polygon, .tuple, .range, .bounds, .object, .pretransformed, .list, .objectEntry:
+                     .polygon, .tuple, .range, .bounds, .object, .pretransformed, .list, .objectEntry, .enumCase:
                     throw RuntimeErrorType.unexpectedChild(ofType: "\(child.type)", in: "hull")
                 }
             }
@@ -328,7 +328,7 @@ extension Symbols {
                 case .color, .texture, .material, .boolean, .number, .radians,
                      .halfturns, .vector, .size, .rotation, .string, .font, .text,
                      .polygon, .point, .tuple, .range, .bounds, .object, .pretransformed, .list,
-                     .objectEntry:
+                     .objectEntry, .enumCase:
                     nil
                 }
             }
@@ -480,7 +480,7 @@ extension Symbols {
                         case .color, .texture, .material, .boolean, .number, .radians,
                              .halfturns, .vector, .size, .rotation, .string, .font, .text,
                              .polygon, .mesh, .tuple, .range, .bounds, .object, .pretransformed, .list,
-                             .objectEntry:
+                             .objectEntry, .enumCase:
                             false
                         }
                     }(), let point = path.points.last {
@@ -491,7 +491,7 @@ extension Symbols {
                     throw RuntimeErrorType.unexpectedChild(ofType: "tuple", in: "path")
                 case .color, .texture, .material, .boolean, .number, .radians,
                      .halfturns, .vector, .size, .rotation, .string, .font, .text,
-                     .polygon, .mesh, .range, .bounds, .object, .pretransformed, .list, .objectEntry:
+                     .polygon, .mesh, .range, .bounds, .object, .pretransformed, .list, .objectEntry, .enumCase:
                     throw RuntimeErrorType.unexpectedChild(ofType: child.errorDescription, in: "path")
                 }
             }
@@ -660,7 +660,7 @@ extension Symbols {
         },
         // Debug
         "print": .command(.list(.any)) { value, context in
-            context.debugLog(value.printArguments)
+            try context.debugLog(value.printArguments)
         },
         "assert": .command(.tuple([.boolean, .optional(.string)])) { value, _ in
             let values = value.tupleValue
@@ -797,7 +797,7 @@ extension Symbols {
             else {
                 throw RuntimeErrorType.custom("Invalid arguments to join function")
             }
-            let strings = args[0].values.map(\.stringValue)
+            let strings = try args[0].values.map { try $0.displayValue.stringValue }
             return .string(strings.joined(separator: separator))
         },
         "trim": .function(.string, .string) { value, _ in
@@ -959,7 +959,7 @@ extension EvaluationContext {
             case .color, .texture, .material, .boolean, .number, .radians,
                  .halfturns, .vector, .size, .rotation, .string, .font, .text,
                  .polygon, .point, .tuple, .range, .bounds, .object, .pretransformed, .list,
-                 .objectEntry:
+                 .objectEntry, .enumCase:
                 []
             }
         }

@@ -313,7 +313,7 @@ extension EvaluationContext {
             return nil
         }
         switch symbol.getter {
-        case .constant, .option:
+        case .constant, .option, .enumeration:
             return nil
         case .function, .property, .block, .placeholder:
             return symbol.setter
@@ -359,7 +359,7 @@ extension EvaluationContext {
         return switch symbol(for: name)?.getter {
         case let .constant(value), let .option(value):
             value
-        case .function, .property, .block, .placeholder, nil:
+        case .function, .property, .block, .placeholder, .enumeration, nil:
             nil
         }
     }

@@ -33,6 +33,7 @@ enum Value: Hashable, Sendable {
     case bounds(Bounds)
     case object([String: Value])
     indirect case objectEntry(NameValue)
+    case enumCase(EnumCaseValue)
     indirect case pretransformed(Value)
 }
 
@@ -218,7 +219,7 @@ extension Value {
             entry.value.isFinite
         case let .pretransformed(value):
             value.isFinite
-        case .boolean, .string, .font, .path, .mesh, .polygon:
+        case .boolean, .string, .font, .path, .mesh, .polygon, .enumCase:
             true
         }
     }
@@ -255,7 +256,7 @@ extension Value {
         case .color, .texture, .material, .boolean, .number,
              .radians, .halfturns, .vector, .size, .rotation,
              .string, .font, .text, .path, .mesh, .polygon, .point,
-             .bounds, .object, .objectEntry, .range, .tuple, .list:
+             .bounds, .object, .objectEntry, .range, .tuple, .list, .enumCase:
             type
         }
     }
@@ -306,6 +307,7 @@ extension Value {
         case let .bounds(bounds): bounds
         case let .object(values): values.mapValues { $0.value }
         case let .objectEntry(entry): entry.tuple.value
+        case let .enumCase(value): value
         case let .pretransformed(value): value.value
         }
     }
@@ -340,7 +342,7 @@ extension Value {
         case .color, .texture, .material, .boolean, .number,
              .radians, .halfturns, .vector, .size, .rotation,
              .string, .font, .text, .path, .mesh, .polygon, .point,
-             .bounds, .object, .range:
+             .bounds, .object, .range, .enumCase:
             [self]
         }
     }
@@ -378,7 +380,7 @@ extension Value {
             return entry.tuple.materializedPathValue
         case .color, .texture, .material, .boolean, .number, .radians, .halfturns,
              .vector, .size, .rotation, .string, .font, .mesh, .text, .path,
-             .polygon, .point, .range, .bounds, .object:
+             .polygon, .point, .range, .bounds, .object, .enumCase:
             return self
         }
     }
@@ -429,6 +431,21 @@ extension Value {
         return value as? Bool ?? false
     }
 
+    var displayValue: Value {
+        get throws {
+            switch self {
+            case let .enumCase(value): try value.displayValue
+            case let .objectEntry(entry):
+                try .string(NameValue(name: entry.name, value: entry.value.displayValue).logDescription)
+            case let .tuple(values): try .tuple(values.map { try $0.displayValue })
+            case let .list(values): try .list(values.map { try $0.displayValue })
+            case let .object(values): try .object(values.mapValues { try $0.displayValue })
+            case let .pretransformed(value): try .pretransformed(value.displayValue)
+            default: self
+            }
+        }
+    }
+
     var stringValue: String {
         switch self {
         case let .tuple(values), let .list(values):
@@ -448,6 +465,8 @@ extension Value {
             return value.stringValue
         case let .objectEntry(entry):
             return entry.logDescription
+        case let .enumCase(value):
+            return (try? value.displayValue.stringValue) ?? value.name
         default:
             assert(value is Loggable)
             return (value as? Loggable)?.logDescription ?? ""
@@ -476,7 +495,7 @@ extension Value {
         case let .pretransformed(value): value.transformed(by: transform)
         case .color, .texture, .material, .boolean, .number,
              .radians, .halfturns, .vector, .size, .rotation,
-             .string, .font, .text, .bounds, .object, .range:
+             .string, .font, .text, .bounds, .object, .range, .enumCase:
             self
         }
     }
@@ -524,7 +543,7 @@ extension Value {
             return entry.tuple.sequenceValue
         case .boolean, .vector, .size, .rotation, .color, .texture, .material,
              .number, .radians, .halfturns, .string, .font, .text,
-             .polygon, .point, .bounds:
+             .polygon, .point, .bounds, .enumCase:
             return nil
         }
     }
@@ -552,7 +571,7 @@ extension Value {
             texture.map { .texture($0) }
         case .boolean, .vector, .size, .rotation, .range, .tuple, .number,
              .radians, .halfturns, .string, .font, .text, .path, .material, .mesh,
-             .polygon, .point, .bounds, .object, .objectEntry, .pretransformed, .list:
+             .polygon, .point, .bounds, .object, .objectEntry, .pretransformed, .list, .enumCase:
             nil
         }
     }
@@ -565,7 +584,7 @@ extension Value {
             texture.map { .texture($0) }
         case .boolean, .vector, .size, .rotation, .range, .tuple, .color,
              .radians, .halfturns, .string, .font, .text, .path, .material,
-             .mesh, .polygon, .point, .bounds, .object, .objectEntry, .pretransformed, .list:
+             .mesh, .polygon, .point, .bounds, .object, .objectEntry, .pretransformed, .list, .enumCase:
             nil
         }
     }
@@ -580,7 +599,7 @@ extension Value {
         case .color, .texture, .material, .boolean, .number,
              .radians, .halfturns, .vector, .size, .rotation,
              .string, .font, .text, .path, .mesh, .polygon, .point,
-             .range, .tuple, .list, .bounds, .object, .objectEntry, .pretransformed:
+             .range, .tuple, .list, .bounds, .object, .objectEntry, .pretransformed, .enumCase:
             self
         }
     }
@@ -604,7 +623,7 @@ extension Value {
         case .color, .texture, .material, .boolean, .number,
              .radians, .halfturns, .vector, .size, .rotation,
              .string, .font, .text, .path, .mesh, .polygon, .point,
-             .range, .bounds, .object:
+             .range, .bounds, .object, .enumCase:
             self
         }
     }
@@ -624,7 +643,7 @@ extension [Value] {
         case .color, .texture, .material, .boolean, .number,
              .radians, .halfturns, .vector, .size, .rotation,
              .string, .font, .text, .path, .mesh, .polygon, .point,
-             .range, .list, .bounds, .object, .objectEntry, .pretransformed:
+             .range, .list, .bounds, .object, .objectEntry, .pretransformed, .enumCase:
             return self
         }
     }
@@ -644,7 +663,7 @@ extension [Value] {
             case .color, .texture, .material, .boolean, .number,
                  .radians, .halfturns, .vector, .size, .rotation,
                  .string, .font, .text, .path, .mesh, .polygon, .point,
-                 .range, .bounds, .object, .pretransformed:
+                 .range, .bounds, .object, .pretransformed, .enumCase:
                 [value]
             }
         }

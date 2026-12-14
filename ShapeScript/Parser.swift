@@ -43,13 +43,14 @@ public enum DefinitionType: Equatable, Sendable {
     case block(Block)
     case function([Identifier], Block)
     case expression(Expression)
+    case enumeration(Identifier, Block)
 }
 
 public struct Definition: Equatable, Sendable {
     public let type: DefinitionType
     public var range: SourceRange {
         switch type {
-        case let .block(block), let .function(_, block):
+        case let .block(block), let .function(_, block), let .enumeration(_, block):
             block.range
         case let .expression(expression):
             expression.range
@@ -343,6 +344,10 @@ private extension ArraySlice<Token> {
         }
         let name = try require(readIdentifier(), as: "symbol name")
         let start = self
+        if readToken(.identifier("enum")), let block = try readEnumBlock() {
+            return .define(name, Definition(type: .enumeration(name, block)))
+        }
+        self = start
         // TODO: should lparen be permitted here?
         guard readToken(.call) || readToken(.lparen),
               let names = try readParameters(),
@@ -357,6 +362,32 @@ private extension ArraySlice<Token> {
             return .define(name, Definition(type: .expression(expression)))
         }
         return .define(name, Definition(type: .function(names, block)))
+    }
+
+    mutating func readEnumBlock() throws -> Block? {
+        let lowerBound = nextToken.range.lowerBound
+        guard readToken(.lbrace) else { return nil }
+        var statements = [Statement]()
+        var names = Set<String>()
+        while readToken(.linebreak) {}
+        while nextToken.type != .rbrace {
+            let name = try require(readIdentifier(), as: "enum case name")
+            guard names.insert(name.name).inserted else {
+                throw ParserError(.custom("Duplicate enum case '\(name.name)'", hint: nil, at: name.range))
+            }
+            let value = try readExpressions()
+            let range = name.range.lowerBound ..< (value?.range.upperBound ?? name.range.upperBound)
+            statements.append(.init(type: .command(name, value), range: range))
+            if nextToken.type != .rbrace {
+                try requireToken(.linebreak, as: "line break")
+                while readToken(.linebreak) {}
+            }
+        }
+        let range = lowerBound ..< readToken().range.upperBound
+        guard !statements.isEmpty else {
+            throw ParserError(.custom("An enum must declare at least one case", hint: nil, at: range))
+        }
+        return Block(statements: statements, range: range)
     }
 
     mutating func readIfElse() throws -> ExpressionType {

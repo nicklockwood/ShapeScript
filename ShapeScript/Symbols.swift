@@ -25,6 +25,7 @@ enum Symbol: Sendable {
     case property(ValueType, Setter, Getter)
     case block(BlockType, Getter)
     case constant(Value)
+    case enumeration(Enum)
     case placeholder(ValueType)
     case option(Value)
 }
@@ -101,6 +102,7 @@ extension Symbol {
         case .function: "function"
         case .property: "property"
         case .constant: "constant"
+        case .enumeration: "enum"
         case .option: "option"
         case .placeholder: "placeholder"
         }
@@ -110,7 +112,7 @@ extension Symbol {
         switch self {
         case .function, .property, .block, .placeholder:
             true
-        case .constant, .option:
+        case .constant, .option, .enumeration:
             false
         }
     }
@@ -118,6 +120,8 @@ extension Symbol {
     var isExpression: Bool {
         switch self {
         case let .function(type, _) where type.returnType == .void:
+            false
+        case .enumeration:
             false
         case .function, .property, .block, .constant, .option, .placeholder:
             true

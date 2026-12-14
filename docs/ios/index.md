@@ -112,6 +112,7 @@
         - [Vectors and Tuples](literals.md#vectors-and-tuples)
         - [Structured Data](literals.md#structured-data)
         - [Objects](literals.md#objects)
+        - [Enums](literals.md#enums)
     - [Symbols](symbols.md)
     - [Expressions](expressions.md)
         - [Operators](expressions.md#operators)

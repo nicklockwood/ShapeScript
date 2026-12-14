@@ -33,6 +33,7 @@ enum ValueType: Hashable, Sendable {
     case range
     case partialRange
     case bounds
+    indirect case enumCase(Enum)
     indirect case union(Set<ValueType>)
     indirect case tuple([ValueType])
     indirect case list(ValueType)
@@ -91,6 +92,7 @@ extension ValueType: Comparable {
         case .material: 23
         case .partialRange: 24
         case .constrained: 25
+        case .enumCase: 26
         }
     }
 
@@ -110,12 +112,14 @@ extension ValueType: Comparable {
             return lhs < rhs
         case let (.constrained(lhs, leftConstraint), .constrained(rhs, rightConstraint)):
             return lhs == rhs ? leftConstraint < rightConstraint : lhs < rhs
+        case let (.enumCase(lhs), .enumCase(rhs)):
+            return lhs.identity == rhs.identity ? lhs.valueType < rhs.valueType : lhs.identity < rhs.identity
         case let (lhs, rhs):
             switch lhs {
             case .any, .color, .texture, .material, .boolean, .font, .number,
                  .radians, .halfturns, .vector, .size, .rotation, .string, .text,
                  .path, .mesh, .polygon, .point, .range, .partialRange, .bounds,
-                 .union, .tuple, .list, .object, .constrained:
+                 .union, .tuple, .list, .object, .constrained, .enumCase:
                 return lhs.sortIndex < rhs.sortIndex
             }
         }
@@ -205,7 +209,7 @@ extension ValueType {
             return .object(fields.mapValues { $0.simplified() })
         case .any, .color, .texture, .material, .boolean, .font, .number, .radians,
              .halfturns, .vector, .size, .rotation, .string, .text, .path, .mesh,
-             .polygon, .point, .range, .partialRange, .bounds:
+             .polygon, .point, .range, .partialRange, .bounds, .enumCase:
             return self
         }
     }
@@ -253,7 +257,7 @@ extension ValueType {
         case .any, .color, .texture, .material, .boolean, .font, .number,
              .radians, .halfturns, .vector, .size, .rotation, .string,
              .text, .path, .mesh, .polygon, .point, .range, .partialRange,
-             .bounds, .object:
+             .bounds, .object, .enumCase:
             // TODO: should we check object members?
             return false
         }
@@ -284,6 +288,8 @@ extension ValueType {
                 zip(lhs, rhs).allSatisfy { $0.isSubtype(of: $1) }
         case let (.tuple(lhs), .list(rhs)):
             lhs.allSatisfy { $0.isSubtype(of: rhs) }
+        case let (.enumCase(lhs), .enumCase(rhs)):
+            lhs.identity == rhs.identity
         default:
             self == type
         }
@@ -347,6 +353,7 @@ extension ValueType {
         case let .constrained(type, _):
             type.description(pluralized: pluralized)
         case .object: "object\(pluralized ? "s" : "")"
+        case let .enumCase(enumeration): enumeration.identity.name
         }
     }
 }
@@ -453,7 +460,7 @@ extension BlockType {
 // MARK: Inference
 
 extension Symbol {
-    var type: ValueType {
+    func valueType(at range: SourceRange) throws -> ValueType {
         switch self {
         case let .function(type, _):
             type.returnType
@@ -463,6 +470,8 @@ extension Symbol {
             type.unconstrained
         case let .constant(value), let .option(value):
             value.type
+        case let .enumeration(enumeration):
+            throw RuntimeError(enumeration.missingCase, at: range)
         }
     }
 }
@@ -488,6 +497,7 @@ extension Value {
         case .polygon: .polygon
         case .point: .point
         case .bounds: .bounds
+        case let .enumCase(value): value.type
         case let .range(range):
             range.end == nil ? .partialRange : .range
         case let .tuple(values):
@@ -595,6 +605,15 @@ extension Value {
             }
             return try rotation(axis: axis, angle: angle)
         }
+        if case let .enumCase(value) = self,
+           type.subtypes.contains(where: {
+               if case .enumCase = $0 { return true }
+               return false
+           }),
+           let matching = try value.matching(type)
+        {
+            return .enumCase(matching)
+        }
         switch (self, type) {
         case let (.pretransformed(value), type):
             return try value.as(type, in: context).map { Value.pretransformed($0) }
@@ -624,6 +643,12 @@ extension Value {
             }
             if let error = errors.first {
                 throw error
+            }
+            return nil
+        case let (_, .enumCase(enumeration)):
+            if let value = try enumeration.cast(self, in: context) { return value }
+            if case let .list(values) = self {
+                return try Value.tuple(values).as(type, in: context)
             }
             return nil
         case let (.list(values), type) where type != .any:
@@ -686,9 +711,11 @@ extension Value {
         case (.boolean, .string), (.number, .string), (.radians, .string),
              (.halfturns, .string), (.font, .string):
             return .string(stringValue)
+        case let (.enumCase(value), .string):
+            return try .string(value.displayValue.stringValue)
         case let (.tuple(values), .string):
-            let stringifyable = values.allSatisfy { $0.isConvertible(to: .string) }
-            return stringifyable ? .string(stringValue) : nil
+            let stringifiable = try values.allSatisfy { try $0.as(.string, in: context) != nil }
+            return stringifiable ? try .string(displayValue.stringValue) : nil
         case (.radians, .number), (.halfturns, .number):
             return .number(doubleValue)
         case (.radians, .color), (.halfturns, .color),
@@ -840,6 +867,12 @@ extension Definition {
             expression.inferTypes(for: &params, in: context, with: .any)
         case let .function(_, block), let .block(block):
             block.inferTypes(for: &params, in: context)
+        case let .enumeration(_, block):
+            for statement in block.statements {
+                if case let .command(_, expression) = statement.type {
+                    expression?.inferTypes(for: &params, in: context, with: .any)
+                }
+            }
         }
     }
 
@@ -847,13 +880,11 @@ extension Definition {
         switch type {
         case let .expression(expression):
             try .placeholder(expression.staticType(in: context))
+        case let .enumeration(name, block):
+            .enumeration(staticEnum(name, block, in: context))
         case .function, .block:
             try evaluate(in: context)
         }
-    }
-
-    func staticType(in context: EvaluationContext) throws -> ValueType {
-        try staticSymbol(in: context).type
     }
 }
 
@@ -943,7 +974,9 @@ extension Expression {
         let type = type.unconstrained
         switch self.type {
         case let .identifier(name):
-            if context.symbol(for: name)?.getter == nil {
+            if context.symbol(for: name)?.getter == nil,
+               params[name] != nil || context.enumCaseType(named: name) == nil
+            {
                 params[name, default: type].narrow(with: type)
             }
         case let .block(identifier, block):
@@ -1048,12 +1081,13 @@ extension Expression {
             return .color
         case let .identifier(name):
             guard let symbol = context.symbol(for: name)?.getter else {
+                if let type = context.enumCaseType(named: name) { return type }
                 throw RuntimeError(
                     .unknownSymbol(name, options: context.expressionSymbols),
                     at: range
                 )
             }
-            return symbol.type
+            return try symbol.valueType(at: range)
         case let .block(identifier, block):
             let (name, range) = (identifier.name, identifier.range)
             guard let symbol = context.symbol(for: name)?.getter else {
@@ -1070,8 +1104,8 @@ extension Expression {
                     expected: parameterType.errorDescription,
                     got: "block"
                 ), at: block.range)
-            case .block, .function, .property, .constant, .option, .placeholder:
-                return symbol.type
+            case .block, .function, .property, .constant, .option, .placeholder, .enumeration:
+                return try symbol.valueType(at: range)
             }
         case let .tuple(expressions):
             switch expressions.count {
@@ -1081,18 +1115,12 @@ extension Expression {
                 return try expressions[0].staticType(in: context)
             default:
                 if case let .identifier(name) = expressions[0].type {
-                    guard let symbol = context.symbol(for: name)?.getter else {
-                        throw RuntimeError(
-                            .unknownSymbol(name, options: context.expressionSymbols),
-                            at: range
-                        )
-                    }
-                    switch symbol {
+                    switch context.symbol(for: name)?.getter {
                     case let .function(type, _) where type.parameterType != .void:
                         return type.returnType
                     case let .block(type, _) where type.childTypes != .void:
                         return type.returnType
-                    case .property, .constant, .option, .placeholder, .function, .block:
+                    case .property, .constant, .option, .placeholder, .function, .block, .enumeration, nil:
                         break
                     }
                 }
@@ -1140,7 +1168,7 @@ extension Expression {
                 using: .modulo
             )
         case let .infix(lhs, .step, rhs):
-            return try arithmeticType(lhs.staticType(in: context), rhs.staticType(in: context), using: .step)
+            return try arithmeticType(lhs.iterableType(in: context), rhs.staticType(in: context), using: .step)
         case .infix(_, .to, _):
             return .range
         case .infix(_, .equal, _),
@@ -1154,9 +1182,18 @@ extension Expression {
              .infix(_, .in, _):
             return .boolean
         case let .member(expression, member):
+            if let enumeration = expression.enumDeclaration(in: context) {
+                return try RuntimeError.wrap(enumeration.qualifiedMemberType(member.name), at: member.range)
+            }
             let type = try expression.staticType(in: context)
             return type.memberType(member.name) ?? .any
         case let .subscript(lhs, rhs):
+            if let enumeration = lhs.enumDeclaration(in: context) {
+                if case let .string(name) = rhs.type {
+                    return try RuntimeError.wrap(enumeration.qualifiedMemberType(name), at: rhs.range)
+                }
+                return enumeration.indexedMemberType
+            }
             let lhsType = try lhs.staticType(in: context)
             let indexType = try rhs.staticType(in: context)
             if indexType.isSubtype(of: .union([.range, .partialRange])) {
@@ -1215,7 +1252,7 @@ extension Expression {
             var type: ValueType = .void
             try context.pushScope { context in
                 if let identifier {
-                    let elementType: ValueType = switch try expression.staticType(in: context) {
+                    let elementType: ValueType = switch try expression.iterableType(in: context) {
                     case let .tuple(types):
                         types.count == 1 && types[0].isSubtype(of: .union([.path, .mesh])) ? .point : .union(Set(types))
                     case let .list(type):
@@ -1347,7 +1384,7 @@ extension Statement {
                 expression.inferTypes(for: &params, in: context, with: type)
             case let .block(type, _):
                 expression.inferTypes(for: &params, in: context, with: .list(type.childTypes))
-            case .constant, .option, .placeholder:
+            case .constant, .option, .placeholder, .enumeration:
                 return
             }
         case let .expression(type):
@@ -1367,6 +1404,7 @@ extension Statement {
             let name = identifier.name
             let symbol = context.symbol(for: name).map { parameter == nil ? $0.getter : $0.setter }
             guard let symbol else {
+                if parameter == nil, let type = context.enumCaseType(named: name) { return type }
                 throw RuntimeError(
                     .unknownSymbol(name, options: context.commandSymbols),
                     at: identifier.range
@@ -1383,6 +1421,8 @@ extension Statement {
                 return value.type
             case let .placeholder(type):
                 return type
+            case let .enumeration(enumeration):
+                throw RuntimeError(enumeration.missingCase, at: identifier.range)
             }
         case let .expression(type):
             return try Expression(type: type, range: range).staticType(in: context)
@@ -1398,7 +1438,7 @@ extension Statement {
             case .block:
                 // In case of recursion
                 context.define(identifier.name, as: .block(.init([:], [:], .void, .any)) { _ in .void })
-            case .expression:
+            case .expression, .enumeration:
                 break
             }
             let symbol = try definition.staticSymbol(in: context)
@@ -1414,8 +1454,13 @@ extension [Statement] {
             switch statement.type {
             case let .define(identifier, definition):
                 if context.symbol(for: identifier.name) == nil {
-                    let type = (try? definition.staticType(in: context)) ?? .any
-                    context.define(identifier.name, as: .placeholder(type))
+                    let symbol = try? definition.staticSymbol(in: context)
+                    if case let .enumeration(enumeration) = symbol {
+                        context.define(identifier.name, as: .init(getter: .enumeration(enumeration)))
+                    } else {
+                        let type = (try? symbol?.valueType(at: definition.range)) ?? .any
+                        context.define(identifier.name, as: .placeholder(type))
+                    }
                 }
             case .command, .option, .expression:
                 break
