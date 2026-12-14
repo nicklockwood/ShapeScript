@@ -27,7 +27,7 @@ private extension ValueType {
 struct Enum: Hashable, Sendable {
     let identity: EnumIdentity
     let valueType: ValueType
-    private let names: [String]
+    let names: [String]
     private let members: [String: Value]?
 
     static func named(_ name: String, _ members: [String]) -> Self {
@@ -109,6 +109,26 @@ struct Enum: Hashable, Sendable {
 
     func memberType(_ name: String) -> ValueType? {
         names.contains(name) ? caseType : nil
+    }
+
+    func matchingCaseNames(for pattern: Value) throws -> Set<String> {
+        func caseName(_ value: Value) throws -> String? {
+            guard case let .enumCase(value)? = try value.as(caseType, in: nil)?.unpretransformed() else {
+                return nil
+            }
+            return value.name
+        }
+
+        let pattern = pattern.unwrapped(recursive: true).unpretransformed()
+        var matches = Set<String>()
+        if let name = try caseName(pattern) { matches.insert(name) }
+        switch pattern {
+        case let .tuple(values), let .list(values):
+            try matches.formUnion(values.compactMap(caseName))
+        default:
+            break
+        }
+        return matches
     }
 
     func qualifiedMemberType(_ name: String) throws -> ValueType {

@@ -247,3 +247,12 @@ private func numberOfEmoji(in string: some StringProtocol) -> Int {
 private func emojiSpacing(for string: some StringProtocol) -> Int {
     Int(round(Double(numberOfEmoji(in: string)) * 1.222222222222))
 }
+
+extension [String] {
+    func joinedAsList(conjunction: String) -> String {
+        guard let last else { return "" }
+        if count == 1 { return last }
+        let separator = count == 2 ? " " : ", " // Oxford comma
+        return dropLast().joined(separator: ", ") + separator + conjunction + " " + last
+    }
+}

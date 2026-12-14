@@ -360,15 +360,9 @@ extension ValueType {
 
 private extension Set<ValueType> {
     func description(pluralized: Bool) -> String {
-        let types = simplifiedForDescription().map { $0.description(pluralized: pluralized) }.sorted()
-        switch types.count {
-        case 1:
-            return types[0]
-        case 2:
-            return "\(types[0]) or \(types[1])"
-        default:
-            return "\(types.dropLast().joined(separator: ", ")), or \(types.last!)"
-        }
+        simplifiedForDescription()
+            .map { $0.description(pluralized: pluralized) }
+            .sorted().joinedAsList(conjunction: "or")
     }
 
     func simplified() -> Self {

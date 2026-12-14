@@ -2385,13 +2385,32 @@ extension Expression {
                         }
                     }
                 }
+                let type = value.type
+                let enumToCheck: (enumeration: Enum, name: String)? = if elseBody == nil,
+                                                                         case let .enumCase(enumeration) = type,
+                                                                         case let .enumCase(subject) = value
+                {
+                    (enumeration, subject.name)
+                } else { nil }
+                var handled = Set<String>()
+                var selectedBody: Block?
                 for caseStatement in cases {
                     let pattern = try caseStatement.pattern.evaluate(
                         as: .any,
                         for: "case pattern",
                         in: context
                     )
-                    let type = value.type
+                    if let (enumeration, name) = enumToCheck {
+                        let matches = try RuntimeError.wrap(
+                            enumeration.matchingCaseNames(for: pattern), at: caseStatement.pattern.range
+                        )
+                        handled.formUnion(matches)
+                        if selectedBody == nil, matches.contains(name) {
+                            selectedBody = caseStatement.body
+                        }
+                        if handled.count == enumeration.names.count { break }
+                        continue
+                    }
                     if pattern.as(type)?.matches(value) != true {
                         switch pattern {
                         case let .range(range) where type.isSubtype(of: .numberOrAngle):
@@ -2411,7 +2430,17 @@ extension Expression {
                     try caseStatement.body.evaluate(in: context)
                     return
                 }
-                try elseBody?.evaluate(in: context)
+                if let (enumeration, _) = enumToCheck, handled.count < enumeration.names.count {
+                    let missing = enumeration.names.filter { !handled.contains($0) }
+                        .map { "'\(enumeration.identity.name).\($0)'" }
+                    let instruction = missing.count == 1 ? "Add a case" : "Add cases"
+                    let names = missing.joinedAsList(conjunction: "and")
+                    throw RuntimeError(.custom(
+                        "Switch over enum '\(enumeration.identity.name)' is not exhaustive",
+                        hint: "\(instruction) for \(names), or add an 'else' clause."
+                    ), at: condition.range)
+                }
+                try (selectedBody ?? elseBody)?.evaluate(in: context)
             }
             return .pretransformed(Array(context.state.children[oldChildren.count...]))
         }

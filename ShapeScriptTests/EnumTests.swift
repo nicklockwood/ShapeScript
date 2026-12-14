@@ -307,6 +307,87 @@ final class EnumTests: XCTestCase {
         XCTAssertEqual(delegate.log, [true, false, false, 10, "matte", "matched"])
     }
 
+    func testExhaustiveEnumSwitchAcceptsGroupedCasesAndRawValues() throws {
+        let delegate = TestDelegate()
+        _ = try evaluate(parse("""
+        define widths enum {
+            narrow 1
+            regular 2
+            wide 3
+        }
+        define profile enum { regular }
+        for width in widths {
+            define category switch width {
+            case widths.narrow regular
+                "compact"
+            case "3"
+                "wide"
+            }
+            print category
+        }
+        """), delegate: delegate)
+        XCTAssertEqual(delegate.log, ["compact", "compact", "wide"])
+    }
+
+    func testNonexhaustiveEnumSwitchFailsBeforeRunningAMatchingCase() throws {
+        let source = """
+        define finish enum {
+            matte
+            satin
+            gloss
+        }
+        define other enum { satin }
+        switch finish.matte {
+        case finish.matte
+            print "matched"
+        case other.satin
+            print "wrong enum"
+        }
+        """
+        let delegate = TestDelegate()
+        XCTAssertThrowsError(try evaluate(parse(source), delegate: delegate)) { error in
+            let error = error as? RuntimeError
+            XCTAssertEqual(error?.message, "Switch over enum 'finish' is not exhaustive")
+            XCTAssertEqual(error?.hint, "Add cases for 'finish.satin' and 'finish.gloss', or add an 'else' clause.")
+            XCTAssertEqual(error.map { String(source[$0.range]) }, "finish.matte")
+        }
+        XCTAssertTrue(delegate.log.isEmpty)
+    }
+
+    func testNonexhaustiveEnumSwitchHintForOneMissingCase() throws {
+        let program = try parse("""
+        define axis enum {
+            x
+            y
+        }
+        switch axis.x {
+        case axis.x
+        }
+        """)
+        XCTAssertThrowsError(try evaluate(program, delegate: nil)) { error in
+            XCTAssertEqual((error as? RuntimeError)?.hint, "Add a case for 'axis.y', or add an 'else' clause.")
+        }
+    }
+
+    func testEnumSwitchWithElseHandlesMissingCases() throws {
+        let delegate = TestDelegate()
+        _ = try evaluate(parse("""
+        define finish enum {
+            matte
+            satin
+        }
+        for selected in finish {
+            switch selected {
+            case matte
+                print "matte"
+            else
+                print "fallback"
+            }
+        }
+        """), delegate: delegate)
+        XCTAssertEqual(delegate.log, ["matte", "fallback"])
+    }
+
     func testBareCaseCapturesCandidatesFromItsDefinitionScope() throws {
         let delegate = TestDelegate()
         _ = try evaluate(parse("""

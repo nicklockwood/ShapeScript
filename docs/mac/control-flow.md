@@ -287,6 +287,8 @@ case 3
 }
 ```
 
+When switching over an [enum](literals.md#enums), you must handle every case or include an `else` clause. ShapeScript checks coverage before running a case body, so a missing case will result in an error even when the current value matches a branch.
+
 ## Conditional Defines
 
 Something you might want to do with an `if` or `switch` statement is to conditionally define a constant value, for example:
