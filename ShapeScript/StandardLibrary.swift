@@ -306,7 +306,7 @@ extension Symbols {
                     []
                 case .color, .texture, .material, .boolean, .number, .radians,
                      .halfturns, .vector, .size, .rotation, .string, .font, .text,
-                     .polygon, .tuple, .range, .bounds, .object, .pretransformed, .list:
+                     .polygon, .tuple, .range, .bounds, .object, .pretransformed, .list, .objectEntry:
                     throw RuntimeErrorType.unexpectedChild(ofType: "\(child.type)", in: "hull")
                 }
             }
@@ -327,7 +327,8 @@ extension Symbols {
                     )
                 case .color, .texture, .material, .boolean, .number, .radians,
                      .halfturns, .vector, .size, .rotation, .string, .font, .text,
-                     .polygon, .point, .tuple, .range, .bounds, .object, .pretransformed, .list:
+                     .polygon, .point, .tuple, .range, .bounds, .object, .pretransformed, .list,
+                     .objectEntry:
                     nil
                 }
             }
@@ -478,7 +479,8 @@ extension Symbols {
                         case let .path(path): !path.isClosed
                         case .color, .texture, .material, .boolean, .number, .radians,
                              .halfturns, .vector, .size, .rotation, .string, .font, .text,
-                             .polygon, .mesh, .tuple, .range, .bounds, .object, .pretransformed, .list:
+                             .polygon, .mesh, .tuple, .range, .bounds, .object, .pretransformed, .list,
+                             .objectEntry:
                             false
                         }
                     }(), let point = path.points.last {
@@ -489,7 +491,7 @@ extension Symbols {
                     throw RuntimeErrorType.unexpectedChild(ofType: "tuple", in: "path")
                 case .color, .texture, .material, .boolean, .number, .radians,
                      .halfturns, .vector, .size, .rotation, .string, .font, .text,
-                     .polygon, .mesh, .range, .bounds, .object, .pretransformed, .list:
+                     .polygon, .mesh, .range, .bounds, .object, .pretransformed, .list, .objectEntry:
                     throw RuntimeErrorType.unexpectedChild(ofType: child.errorDescription, in: "path")
                 }
             }
@@ -658,7 +660,7 @@ extension Symbols {
         },
         // Debug
         "print": .command(.list(.any)) { value, context in
-            context.debugLog(ShapeScript.Value.tuple(value.values).materializedPathValue.tupleValue)
+            context.debugLog(value.printArguments)
         },
         "assert": .command(.tuple([.boolean, .optional(.string)])) { value, _ in
             let values = value.tupleValue
@@ -956,7 +958,8 @@ extension EvaluationContext {
                 geometry.paths(pretransformed: true)
             case .color, .texture, .material, .boolean, .number, .radians,
                  .halfturns, .vector, .size, .rotation, .string, .font, .text,
-                 .polygon, .point, .tuple, .range, .bounds, .object, .pretransformed, .list:
+                 .polygon, .point, .tuple, .range, .bounds, .object, .pretransformed, .list,
+                 .objectEntry:
                 []
             }
         }

@@ -380,6 +380,13 @@ final class LoggingTests: XCTestCase {
 
     // MARK: Objects
 
+    func testObjectEntryUsesStringConversionAndEscapesNestedOutput() {
+        let entry = NameValue(name: "title", value: .tuple(["A ", "\"B\"\n"]))
+        let input = Value.objectEntry(entry)
+        XCTAssertEqual(input.logDescription, "title A \"B\"\n")
+        XCTAssertEqual(input.nestedLogDescription, #""title A \"B\"\n""#)
+    }
+
     func testObjectWithOneKey() {
         let input = ["foo": 1]
         XCTAssertEqual(input.logDescription, "object { foo 1 }")

@@ -388,7 +388,7 @@ extension Dictionary: Loggable where Key == String {
 }
 
 extension RangeValue: Loggable {
-    public var logDescription: String {
+    var logDescription: String {
         let stepText = step.map { " step \($0.logDescription)" } ?? ""
         guard let end else {
             return "from \(start.logDescription)\(stepText)"
@@ -396,8 +396,18 @@ extension RangeValue: Loggable {
         return "\(start.logDescription) to \(end.logDescription)\(stepText)"
     }
 
-    public var nestedLogDescription: String {
+    var nestedLogDescription: String {
         "(\(logDescription))"
+    }
+}
+
+extension NameValue: Loggable {
+    var logDescription: String {
+        "\(name) \(value.stringValue)"
+    }
+
+    var nestedLogDescription: String {
+        logDescription.nestedLogDescription
     }
 }
 
@@ -427,15 +437,32 @@ extension Value: Loggable {
         case let .range(range): range
         case let .bounds(bounds): bounds
         case let .object(object): object
+        case let .objectEntry(entry): entry
         case let .pretransformed(values): values
         }
     }
 
-    public var logDescription: String {
+    var logDescription: String {
         loggableValue.logDescription
     }
 
-    public var nestedLogDescription: String {
+    var nestedLogDescription: String {
         loggableValue.nestedLogDescription
+    }
+
+    var printArguments: [AnyHashable] {
+        func formatEntries(_ value: Value) -> Value {
+            switch value {
+            case let .objectEntry(entry):
+                .string(NameValue(name: entry.name, value: formatEntries(entry.value)).logDescription)
+            case let .tuple(values): .tuple(values.map(formatEntries))
+            case let .list(values): .list(values.map(formatEntries))
+            case let .object(values): .object(values.mapValues(formatEntries))
+            case let .pretransformed(value): .pretransformed(formatEntries(value))
+            default: value
+            }
+        }
+        let arguments = formatEntries(self).values
+        return Value.tuple(arguments).materializedPathValue.tupleValue
     }
 }

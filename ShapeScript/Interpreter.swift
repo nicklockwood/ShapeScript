@@ -616,6 +616,8 @@ final class UserBlock: @unchecked Sendable {
                         ))
                     case let .polygon(polygon):
                         return .polygon(polygon.transformed(by: context.state.transform))
+                    case .objectEntry:
+                        return child.transformed(by: context.state.transform)
                     case let value:
                         return value
                     }
@@ -633,6 +635,8 @@ final class UserBlock: @unchecked Sendable {
                         .polygon(polygon.transformed(by: context.state.transform))
                     case let .list(values):
                         .list(values.map { $0.transformed(by: context.state.transform) })
+                    case .objectEntry:
+                        $0.transformed(by: context.state.transform)
                     case .color, .texture, .material, .boolean, .number, .radians,
                          .halfturns, .vector, .size, .rotation, .string, .font, .text,
                          .point, .tuple, .range, .bounds, .object, .pretransformed:
@@ -663,7 +667,8 @@ final class UserBlock: @unchecked Sendable {
                         geometry
                     case .color, .texture, .material, .boolean, .number, .radians,
                          .halfturns, .vector, .size, .rotation, .string, .font, .text,
-                         .polygon, .point, .tuple, .range, .bounds, .object, .pretransformed, .list:
+                         .polygon, .point, .tuple, .range, .bounds, .object, .pretransformed, .list,
+                         .objectEntry:
                         throw RuntimeErrorType.custom(
                             "Blocks that return \(aOrAn($0.errorDescription)) " +
                                 "value cannot be assigned a name"
@@ -1326,6 +1331,10 @@ extension EvaluationContext {
     }
 
     func addValue(_ value: Value) throws {
+        if case let .objectEntry(entry) = value, state.childTypes != .any {
+            try addValue(entry.tuple)
+            return
+        }
         if state.childTypes == .text, value.unpretransformed() == .void {
             return
         }
@@ -1364,6 +1373,8 @@ extension EvaluationContext {
                 try addValue(.list(values.map { .pretransformed($0) }))
             case let .pretransformed(.tuple(values)):
                 try addValue(.tuple(values.map { .pretransformed($0) }))
+            case let .pretransformed(.objectEntry(entry)):
+                try addValue(.pretransformed(entry.tuple))
             default:
                 throw RuntimeErrorType.unusedValue(type: value.type)
             }
@@ -1376,6 +1387,11 @@ extension EvaluationContext {
             case let .tuple(values):
                 let values = try values.compactMap { try valueForAdding($0, childTransform) }
                 return values.isEmpty ? nil : .tuple(values)
+            case let .objectEntry(entry):
+                guard let value = try valueForAdding(entry.value, childTransform) else {
+                    return .tuple([.string(entry.name)])
+                }
+                return .objectEntry(.init(name: entry.name, value: value))
             case let .mesh(m):
                 return .mesh(m.transformed(by: childTransform))
             case let .vector(v):
@@ -1603,7 +1619,7 @@ extension Statement {
             case .color, .texture, .material, .boolean, .number,
                  .radians, .halfturns, .vector, .size, .rotation,
                  .string, .font, .text, .path, .polygon, .point,
-                 .tuple, .range, .bounds, .object, .pretransformed, .list:
+                 .tuple, .range, .bounds, .object, .pretransformed, .list, .objectEntry:
                 break
             }
             try RuntimeError.wrap(context.addValue(value), at: range)
@@ -1970,7 +1986,8 @@ extension Expression {
         case let .infix(lhs, .in, rhs):
             let lhs = try lhs.evaluate(in: context)
             let collectionType = ValueType.union([.range, .partialRange, .list(.any), .anyObject])
-            let rhs = try rhs.evaluate(as: collectionType, for: "in", index: 1, in: context)
+            let collection = try rhs.evaluate(as: collectionType, for: "in", index: 1, in: context)
+            let rhs = collection.isObjectEntry ? .list(collection.values) : collection
             switch rhs {
             case let .range(range) where lhs.isConvertible(to: .number):
                 return .boolean(range.contains(lhs.doubleValue))

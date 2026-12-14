@@ -883,6 +883,8 @@ extension Value {
             return members
         case let .object(values):
             return values.keys.sorted()
+        case let .objectEntry(entry):
+            return entry.tuple.members + ["name", "value"]
         case let .pretransformed(value):
             return value.members
         case .boolean, .number, .radians, .halfturns:
@@ -898,6 +900,13 @@ extension Value {
     func member(_ name: String, isCancelled: @escaping CancellationHandler) throws -> Value? {
         if case let .pretransformed(value) = self {
             return try value.member(name, isCancelled: isCancelled).map { .pretransformed($0) }
+        }
+        if case let .objectEntry(entry) = unwrapped(recursive: true) {
+            switch name {
+            case "name": return .string(entry.name)
+            case "value": return entry.value
+            default: break
+            }
         }
         let materialized = materializedPathValue
         if let member = materialized[name, isCancelled] {
@@ -982,6 +991,12 @@ extension Value {
             return type.memberProperties[name]?.get(self, isCancelled)
         case let .object(values):
             return values[name]
+        case let .objectEntry(entry):
+            switch name {
+            case "name": return .string(entry.name)
+            case "value": return entry.value
+            default: return entry.tuple[name, isCancelled]
+            }
         case let .pretransformed(value):
             return value._member(name, isCancelled).map { .pretransformed($0) }
         case .boolean, .number, .radians, .halfturns:
@@ -1002,6 +1017,8 @@ extension Value {
             return -values.endIndex ..< values.endIndex
         case let .list(values):
             return -values.endIndex ..< values.endIndex
+        case let .objectEntry(entry):
+            return entry.tuple.indices
         case let .range(range):
             guard let values = range.stride.map(Array.init) else { fallthrough }
             return -values.endIndex ..< values.endIndex
@@ -1037,6 +1054,8 @@ extension Value {
             if values.count == 1, let result = values[0][index] { return result }
             let index = index < 0 ? values.count + index : index
             return values.indices.contains(index) ? values[index] : nil
+        case let .objectEntry(entry):
+            return entry.tuple[index]
         case let .range(range):
             guard let values = range.stride.map(Array.init) else { return nil }
             let index = index < 0 ? values.count + index : index

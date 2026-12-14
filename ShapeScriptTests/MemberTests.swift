@@ -1199,6 +1199,66 @@ final class MemberTests: XCTestCase {
         XCTAssertEqual(delegate.log, [5.0, "hello"])
     }
 
+    func testObjectLoopEntriesExposeNameAndValueAndBehaveAsTuples() throws {
+        let delegate = TestDelegate()
+        let program = try parse("""
+        define data object { width 5 }
+        define entryName(entry) { entry.name }
+        for entry in data {
+            print entryName(entry) entry.value
+            print entry.first entry.second entry[0] entry[-1]
+            print entry
+            print (entry = ("width" 5))
+        }
+        define entries for entry in data { entry }
+        print entries.first.name entries.first.value
+        """)
+        _ = try evaluate(program, delegate: delegate)
+        XCTAssertEqual(delegate.log, ["width", 5, "width", 5, "width", 5, "width 5", true, "width", 5])
+    }
+
+    func testObjectEntriesUseASpaceInPrintAndStringConversion() throws {
+        let delegate = TestDelegate()
+        let program = try parse("""
+        define data object { title "Hello" }
+        define printEntry(entry) { print entry }
+        for entry in data {
+            print entry
+            printEntry(entry)
+            print trim(entry)
+            print "[" entry "]"
+            print (entry.name in entry) join(entry "|")
+        }
+        print trim("title" "Hello")
+        """)
+        _ = try evaluate(program, delegate: delegate)
+        XCTAssertEqual(delegate.log, [
+            "title Hello", "title Hello", "title Hello", "[", "title Hello", "]", true, "title|Hello", "titleHello",
+        ])
+    }
+
+    func testNameAndValueAreScopedToObjectLoopEntries() throws {
+        XCTAssertThrowsError(try evaluate(parse("print (\"width\" 5).value"), delegate: nil)) { error in
+            guard case let .unknownMember(name, _, _)? = (error as? RuntimeError)?.type else {
+                return XCTFail("Expected unknown member")
+            }
+            XCTAssertEqual(name, "value")
+        }
+    }
+
+    func testPrintFormatsNestedObjectEntriesAndPreservesOtherArgumentTypes() throws {
+        let delegate = TestDelegate()
+        _ = try evaluate(parse("""
+        define data object { width 5 }
+        for entry in data {
+            define nested object { setting entry }
+            print "Width: " entry.value entry nested
+        }
+        """), delegate: delegate)
+        let nested: [String: AnyHashable] = ["setting": "width 5"]
+        XCTAssertEqual(delegate.log, ["Width: ", 5, "width 5", AnyHashable(nested)])
+    }
+
     func testObjectFirstIndex() {
         let program = """
         define foo object {

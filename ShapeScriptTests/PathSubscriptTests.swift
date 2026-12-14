@@ -479,6 +479,7 @@ final class PathSubscriptTests: XCTestCase {
         XCTAssertEqual(try Array(XCTUnwrap(Value.tuple([1]).sequenceValue)), [1])
         XCTAssertEqual(try Array(XCTUnwrap(Value.tuple([]).sequenceValue)), [])
         let object: Value = ["b": 2, "a": 1]
-        XCTAssertEqual(try Array(XCTUnwrap(object.sequenceValue)), [.tuple(["a", 1]), .tuple(["b", 2])])
+        let entries = try Array(XCTUnwrap(object.sequenceValue))
+        XCTAssertEqual(entries.map(\.values), [["a", 1], ["b", 2]])
     }
 }

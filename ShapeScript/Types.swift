@@ -492,6 +492,8 @@ extension Value {
             range.end == nil ? .partialRange : .range
         case let .tuple(values):
             .tuple(values.map(\.type))
+        case let .objectEntry(entry):
+            .tuple([.string, entry.value.type])
         case let .list(values):
             .list(.union(Set(values.map(\.type))).simplified())
         case let .object(values):
@@ -523,7 +525,8 @@ extension Value {
         guard let value = try converted(to: type, in: context)?.validatingIntrinsicFiniteness() else {
             return nil
         }
-        if case .list = type {
+        if case let .list(elementType) = type {
+            if elementType == .any, value.isObjectEntry { return value }
             return .list(value.values)
         }
         return value
@@ -597,6 +600,8 @@ extension Value {
             return try value.as(type, in: context).map { Value.pretransformed($0) }
         case let (.tuple(values), type) where values.count == 1:
             return try values[0].as(type, in: context)
+        case let (.objectEntry(entry), .tuple(types)) where types.count == 2:
+            return try entry.tuple.as(type, in: context)
         case _ where self.type.isSubtype(of: type):
             return self
         case let (_, .union(types)):
@@ -634,6 +639,11 @@ extension Value {
             return try self.as(.string, in: context).flatMap {
                 .text(TextValue(string: $0.stringValue))
             }
+        case let (.objectEntry(entry), .string):
+            guard try entry.value.as(.string, in: context) != nil else { return nil }
+            return .string(entry.logDescription)
+        case let (.objectEntry(entry), type):
+            return try entry.tuple.as(type, in: context)
         case let (.tuple(values), .texture) where values.contains { $0.type == .string }:
             fallthrough
         case (.string, .texture):

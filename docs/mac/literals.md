@@ -285,11 +285,11 @@ if "x" in axes {
 }
 ```
 
-To enumerate all the members of an object, you can use a [for loop](control-flow.md#looping-over-values). Each member is returned as a tuple of the key (member name) and value:
+You can use a [for loop](control-flow.md#looping-over-values) to read each member of an object. Each entry has two elements: the member's name and its value. Use `entry.name` and `entry.value` to read them, or access them by position with `entry[0]` and `entry[1]`:
 
 ```swift
-for row in data {
-    print "key: " row.first ", value: " row.second
+for entry in data {
+    print "name: " entry.name ", value: " entry.value
 }
 ```
 
