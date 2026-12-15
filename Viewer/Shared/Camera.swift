@@ -214,7 +214,7 @@ extension Camera: Equatable {
     }
 
     var isOrthographic: Bool? {
-        settings.fov.map { $0 <= .zero }
+        settings.isOrthographic
     }
 
     var settings: ShapeScript.Camera {

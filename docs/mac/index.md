@@ -101,7 +101,7 @@
         - [Position](cameras.md#position)
         - [Orientation](cameras.md#orientation)
         - [Field of View](cameras.md#field-of-view)
-        - [Orthographic View](cameras.md#orthographic-view)
+        - [Orthographic Projection](cameras.md#orthographic-projection)
         - [Background](cameras.md#background)
         - [Pixel Dimensions](cameras.md#pixel-dimensions)
         - [Antialiasing](cameras.md#antialiasing)

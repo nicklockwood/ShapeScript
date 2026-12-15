@@ -152,6 +152,20 @@ final class DocumentURLChangeTests: XCTestCase {
         }
     }
 
+    func testExplicitCameraProjectionOverridesViewerSetting() throws {
+        let renderer = SceneKitRenderer()
+        for (projection, isOrthographic) in [("perspective", false), ("orthographic", true)] {
+            let scene = try evaluate(parse("camera { projection \(projection) }"), delegate: nil)
+            let geometry = try XCTUnwrap(scene.cameras.first)
+            renderer.refreshOrthographic(
+                camera: Viewer.Camera(geometry: geometry, index: 0, zUp: false),
+                isOrthographic: !isOrthographic,
+                isQuickLook: false
+            )
+            XCTAssertEqual(renderer.cameraNode.camera?.usesOrthographicProjection, isOrthographic)
+        }
+    }
+
     func testFlatDocumentDefaultsRespectExplicitCameraSelections() throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).csg")
         let document = URLChangeMockDocument(fileURL: url)

@@ -9,11 +9,17 @@
 import Euclid
 
 public struct Camera: Hashable, Sendable, Codable {
+    public enum Projection: String, CaseIterable, Hashable, Sendable, Codable {
+        case perspective
+        case orthographic
+    }
+
     public var position: Vector?
     public var orientation: Rotation?
     public var scale: Vector?
     public var background: MaterialProperty?
     public var antialiased: Bool
+    public var projection: Projection?
     public var fov: Angle?
     public var width: Int?
     public var height: Int?
@@ -25,6 +31,11 @@ public extension Camera {
     var hasPosition: Bool { position != nil }
     var hasOrientation: Bool { orientation != nil }
     var hasScale: Bool { scale != nil }
+
+    var isOrthographic: Bool? {
+        if let projection { return projection == .orthographic }
+        return fov.map { $0 <= .zero }
+    }
 }
 
 public struct Light: Hashable, Sendable, Codable {

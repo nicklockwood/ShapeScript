@@ -598,19 +598,31 @@ final class CLITests: XCTestCase {
     }
 
     func testBMPExportRendersOrthographicGeometry() throws {
-        try withTemporaryShapeFile("background 1\ncamera { fov 0\nsize 4 }\ncube { color red }") { directory, inputURL in
-            let result = try runExecutable([
-                "export", inputURL.lastPathComponent, "--output", "model.bmp",
-                "--width", "32", "--height", "32",
-            ], in: directory)
-            XCTAssertEqual(result.status, 0, result.failureMessage)
-            let data = try Data(contentsOf: directory.appendingPathComponent("model.bmp"))
-            let center = 54 + (16 * 32 + 16) * 3
-            XCTAssertEqual(data[center], 0)
-            XCTAssertEqual(data[center + 1], 0)
-            XCTAssertGreaterThan(data[center + 2], 100)
-            XCTAssertEqual(Array(data[54 ..< 57]), [255, 255, 255])
+        var outputs = [Data]()
+        for setting in ["fov 0", "projection orthographic\nfov 0.25"] {
+            try withTemporaryShapeFile("""
+            background 1
+            camera {
+                \(setting)
+                size 4
+            }
+            cube { color red }
+            """) { directory, inputURL in
+                let result = try runExecutable([
+                    "export", inputURL.lastPathComponent, "--output", "model.bmp",
+                    "--width", "32", "--height", "32",
+                ], in: directory)
+                XCTAssertEqual(result.status, 0, result.failureMessage)
+                let data = try Data(contentsOf: directory.appendingPathComponent("model.bmp"))
+                let center = 54 + (16 * 32 + 16) * 3
+                XCTAssertEqual(data[center], 0)
+                XCTAssertEqual(data[center + 1], 0)
+                XCTAssertGreaterThan(data[center + 2], 100)
+                XCTAssertEqual(Array(data[54 ..< 57]), [255, 255, 255])
+                outputs.append(data)
+            }
         }
+        XCTAssertEqual(outputs.first, outputs.last)
     }
 
     func testBMPExportDimensions() throws {

@@ -902,6 +902,7 @@ extension Symbols {
             "size": .finite(.size),
             "background": .colorOrTexture,
             "antialiased": .boolean,
+            "projection": Camera.Projection.scriptType,
             "fov": .finite(.halfturns),
             "width": .finite(.number),
             "height": .finite(.number),
@@ -912,6 +913,11 @@ extension Symbols {
                     throw RuntimeErrorType.custom("Camera \(name) is out of range")
                 }
                 return dimension
+            }
+            let projection = Camera.Projection(scriptCase: context.value(for: "projection"))
+            let fov = try context.value(for: "fov")?.angleValue
+            if projection == .perspective, let fov, fov <= .zero || fov >= .pi {
+                throw RuntimeErrorType.custom("Perspective camera fov must be greater than 0 and less than 1")
             }
             let position = context.value(for: "position")?.value as? Vector
             position.map { context.state.transform.translation = $0 }
@@ -926,7 +932,8 @@ extension Symbols {
                     scale: scale,
                     background: context.value(for: "background")?.colorOrTextureValue,
                     antialiased: context.value(for: "antialiased")?.boolValue ?? Camera.default.antialiased,
-                    fov: context.value(for: "fov")?.angleValue,
+                    projection: projection,
+                    fov: fov,
                     width: dimension(for: "width"),
                     height: dimension(for: "height")
                 )),
@@ -947,6 +954,7 @@ extension Symbols {
         Mesh.WrapMode.scriptEnum,
         Path.WindingRule.scriptEnum,
         Path.Alignment.scriptEnum,
+        Camera.Projection.scriptEnum,
     ].map { ($0.identity.name, SymbolPair(getter: .enumeration($0))) })
 
     static let global: Symbols = _merge(functions, colors, textures, meshes, paths, points, enumerations)

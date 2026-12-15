@@ -291,6 +291,9 @@ extension Geometry: Loggable {
 
         switch type {
         case let .camera(camera):
+            if let projection = camera.projection {
+                fields.append("projection \(projection.scriptName)")
+            }
             if let fov = camera.fov, abs(fov.degrees - 60) > epsilon {
                 fields.append("fov \(fov.logDescription)")
             }

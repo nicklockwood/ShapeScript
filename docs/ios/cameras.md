@@ -87,23 +87,26 @@ If you imagine your view as a cone expanding out from the camera, the field of v
 
 You might think that the same effect could be achieved by simply moving the camera closer to the center of the scene, but in practice the result of this looks quite different due to the effect of perspective. To eliminate the effect of perspective, you can use an *orthographic* camera, which displays the scene without any perspective distortion.
 
-## Orthographic View
+## Orthographic Projection
 
-To use an orthographic camera, you can either toggle the `Orthographic` menu (which affects all cameras), or you can set `fov` to zero or a negative value in your script, which will override the global setting.
+Use `projection orthographic` to select orthographic projection and override the viewer's `Orthographic` setting.
 
 ![Orthographic view](../images/orthographic-camera.png)
 
-When using an orthographic projection, the distance of the camera from an object no longer affects its size on screen. In order to control the scale at which objects appear, you can use the `size` property of the camera:
+In an orthographic projection, objects stay the same size on screen as their distance from the camera changes. The camera ignores `fov` and uses `size` to control the scale.
 
 ```swift
 camera {
     position 3 3 3
     orientation 0 -0.15 0.25
+    projection orthographic
     size 5
 }
 ```
 
 As with `position` and `orientation`, if the `size` property is omitted then a suitable orthographic scale will be determined automatically.
+
+Use `projection perspective` to select perspective explicitly. You can also use the qualified cases `cameraProjection.orthographic` or `cameraProjection.perspective`.
 
 ## Background
 

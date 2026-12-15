@@ -1037,6 +1037,39 @@ final class GeometryTests: XCTestCase {
         XCTAssertNil(Camera.default.height)
     }
 
+    func testCameraProjectionEnumAndLegacyFieldOfView() throws {
+        let scene = try evaluate(parse("""
+        camera {}
+        camera { fov 0 }
+        camera { fov -0.25 }
+        camera { fov 0.25 }
+        camera {
+            projection orthographic
+            fov 0.25
+        }
+        camera { projection cameraProjection.perspective }
+        """), delegate: nil)
+        let cameras = scene.cameras.compactMap(\.camera)
+        XCTAssertEqual(cameras.map(\.isOrthographic), [nil, true, true, false, true, false])
+        XCTAssertEqual(cameras.map(\.projection), [nil, nil, nil, nil, .orthographic, .perspective])
+        XCTAssertTrue(scene.cameras[4].logDescription.contains("projection orthographic"))
+        let data = try JSONEncoder().encode(cameras)
+        XCTAssertEqual(try JSONDecoder().decode([Camera].self, from: data), cameras)
+    }
+
+    func testPerspectiveCameraRejectsInvalidFieldOfView() {
+        for fov in ["-0.25", "0", "1", "1.25"] {
+            let source = "camera { fov \(fov)\nprojection perspective }"
+            XCTAssertThrowsError(try evaluate(parse(source), delegate: nil)) { error in
+                XCTAssertEqual(
+                    (error as? RuntimeError)?.message,
+                    "Perspective camera fov must be greater than 0 and less than 1",
+                    source
+                )
+            }
+        }
+    }
+
     func testCameraDimensionsRejectOutOfRangeValues() throws {
         for dimension in ["width", "height"] {
             let source = "camera { \(dimension) 1000000000000000000000000000000 }"

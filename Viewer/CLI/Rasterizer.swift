@@ -60,8 +60,7 @@ private func project(_ position: Vector, using camera: ShapeScript.Camera) -> Ve
     let pixelWidth = Double(width), pixelHeight = Double(height)
     let view = (-(camera.orientation ?? .identity)).rotate(position - (camera.position ?? .zero))
     guard view.z < -Double.ulpOfOne else { return nil }
-    let fov = camera.fov ?? .degrees(60)
-    if fov <= .zero {
+    if camera.isOrthographic == true {
         let scale = camera.scale.map { max($0.x, $0.y, $0.z) } ?? 1
         let pointsPerPixel = scale / pixelHeight
         return Vector(
@@ -70,6 +69,7 @@ private func project(_ position: Vector, using camera: ShapeScript.Camera) -> Ve
             -view.z
         )
     }
+    let fov = camera.fov ?? .degrees(60)
     let focal = pixelHeight / (2 * tan(fov.radians / 2))
     return Vector(
         pixelWidth / 2 + view.x * focal / -view.z,

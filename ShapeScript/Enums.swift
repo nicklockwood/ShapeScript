@@ -239,6 +239,10 @@ extension Path.Alignment: ScriptEnum {
     static let mapping = NativeEnum<Self>("pathAlignment")
 }
 
+extension Camera.Projection: ScriptEnum {
+    static let mapping = NativeEnum<Self>("cameraProjection")
+}
+
 extension TextAlignment.Horizontal: ScriptEnum {
     static let mapping = NativeEnum<Self>("horizontalAlignment")
 }

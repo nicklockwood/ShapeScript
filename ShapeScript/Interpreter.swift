@@ -935,6 +935,7 @@ private extension RuntimeError {
         "roundedrectangle": ["roundrect"],
         "ngon": ["polygon"],
         "regularpolygon": ["polygon"],
+        "ortho": ["orthographic"],
         "rotate": ["orientation"],
         "rotation": ["orientation"],
         "orientation": ["rotate"],
