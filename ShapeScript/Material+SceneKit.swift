@@ -128,6 +128,7 @@ public extension Material {
         albedo = MaterialProperty(scnMaterial.diffuse)?.ifNot(.white)
         normals = MaterialProperty(scnMaterial.normal)?.texture
         glow = MaterialProperty(scnMaterial.emission)?.ifNot(.black)
+        wrapMode = nil
         switch scnMaterial.lightingModel {
         case .physicallyBased:
             metallicity = MaterialProperty(scnMaterial.metalness, linearColor: false)

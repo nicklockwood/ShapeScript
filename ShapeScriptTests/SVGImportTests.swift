@@ -281,8 +281,10 @@ final class SVGImportTests: XCTestCase {
     #if canImport(CoreText)
 
     func testTextPositionSizeAndOrientation() throws {
-        let original = try Bounds(load(svg("<text font-family=\"Helvetica\" font-size=\"10\">H</text>"))
-            .paths(pretransformed: true))
+        let original = try Bounds(
+            load(svg("<text font-family=\"Helvetica\" font-size=\"10\">H</text>"))
+                .paths(pretransformed: true)
+        )
         let moved =
             try Bounds(
                 load(
@@ -293,15 +295,19 @@ final class SVGImportTests: XCTestCase {
         XCTAssertGreaterThan(original.size.x, 0)
         XCTAssertGreaterThan(original.max.y, 100)
         XCTAssertEqual(moved.min, original.min + Vector(22, -33, 0), accuracy: 1e-8)
-        let doubled = try Bounds(load(svg("<text font-family=\"Helvetica\" font-size=\"20\">H</text>"))
-            .paths(pretransformed: true))
+        let doubled = try Bounds(
+            load(svg("<text font-family=\"Helvetica\" font-size=\"20\">H</text>"))
+                .paths(pretransformed: true)
+        )
         XCTAssertEqual(doubled.size, original.size * 2, accuracy: 1e-8)
     }
 
     func testTextAnchoringAndStyledSpans() throws {
         func bounds(_ anchor: String) throws -> Bounds {
-            try Bounds(load(svg("<text font-size=\"10\" text-anchor=\"\(anchor)\">Hello</text>"))
-                .paths(pretransformed: true))
+            try Bounds(
+                load(svg("<text font-size=\"10\" text-anchor=\"\(anchor)\">Hello</text>"))
+                    .paths(pretransformed: true)
+            )
         }
         let start = try bounds("start"), middle = try bounds("middle"), end = try bounds("end")
         XCTAssertEqual(start.size, middle.size, accuracy: 1e-8)
@@ -327,8 +333,10 @@ final class SVGImportTests: XCTestCase {
         let hidden = try load(svg("<text font-size=\"10\">AB<tspan display=\"none\">hidden</tspan> C</text>"))
             .paths(pretransformed: true)
         XCTAssertEqual(plain, hidden)
-        XCTAssertTrue(try load(svg("<text font-size=\"0\">Hidden</text>")).paths(pretransformed: true)
-            .allSatisfy(\.isEmpty))
+        XCTAssertTrue(
+            try load(svg("<text font-size=\"0\">Hidden</text>")).paths(pretransformed: true)
+                .allSatisfy(\.isEmpty)
+        )
         XCTAssertThrowsError(try load(svg("<text font-size=\"-1\">Invalid</text>")))
     }
 

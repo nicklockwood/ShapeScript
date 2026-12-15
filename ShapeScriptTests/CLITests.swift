@@ -77,8 +77,10 @@ final class CLITests: XCTestCase {
                 }
                 let result = try runExecutable([name, "--output", "model.stl"], in: directory)
                 XCTAssertEqual(result.status, 0, result.failureMessage)
-                XCTAssertTrue(FileManager.default
-                    .fileExists(atPath: directory.appendingPathComponent("model.stl").path))
+                XCTAssertTrue(
+                    FileManager.default
+                        .fileExists(atPath: directory.appendingPathComponent("model.stl").path)
+                )
             }
         }
     }
@@ -664,8 +666,10 @@ final class CLITests: XCTestCase {
                 XCTAssertEqual(result.status, 0, result.failureMessage)
                 let data = try Data(contentsOf: directory.appendingPathComponent("model.bmp"))
                 XCTAssertEqual(Array(data.prefix(2)), [0x42, 0x4D])
-                XCTAssertFalse(FileManager.default
-                    .fileExists(atPath: directory.appendingPathComponent("model.stl").path))
+                XCTAssertFalse(
+                    FileManager.default
+                        .fileExists(atPath: directory.appendingPathComponent("model.stl").path)
+                )
             }
         }
     }

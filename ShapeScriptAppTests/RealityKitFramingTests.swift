@@ -645,8 +645,10 @@ final class RealityKitFramingTests: XCTestCase {
                                 XCTAssertEqual(actual[column][row], expected[column][row], accuracy: 0.0001)
                             }
                         }
-                        let projection = try XCTUnwrap(realityKit.cameraEntity
-                            .components[PerspectiveCameraComponent.self])
+                        let projection = try XCTUnwrap(
+                            realityKit.cameraEntity
+                                .components[PerspectiveCameraComponent.self]
+                        )
                         XCTAssertEqual(
                             Double(projection.fieldOfViewInDegrees),
                             sceneKit.cameraNode.camera.map { Double($0.fieldOfView) }

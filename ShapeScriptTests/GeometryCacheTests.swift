@@ -116,8 +116,10 @@ final class GeometryCacheTests: XCTestCase {
         XCTAssertTrue(geometry.cache === cache)
         XCTAssertNotNil(cache[mesh: geometry])
         XCTAssertTrue(geometry.transformed(by: .translation([1, 2, 3])).cache === cache)
-        XCTAssertTrue(geometry.with(transform: .identity, material: .default, smoothing: nil, sourceLocation: { nil })
-            .cache === cache)
+        XCTAssertTrue(
+            geometry.with(transform: .identity, material: .default, smoothing: nil, sourceLocation: { nil })
+                .cache === cache
+        )
     }
 
     func testImportedBoundsUseEvaluationCache() throws {

@@ -280,9 +280,18 @@ How a texture is applied depends on the shape. Different shape types have differ
 
 ![Textured cone](../images/textured-cone.png)
 
-Currently there is no way to override the default wrapping scheme, but the way that you create a shape affects the way that it is textured.
+Use `wrapmode` to choose how texture coordinates are generated for cubes, spheres, icospheres, cylinders, cones, and lathes. You can set it inside a shape or as part of a material.
 
-For example, creating a cube using the `cube` command will result in a different texture wrapping effect than creating it by [extruding](builders.md#extrude) a square.
+```swift
+cylinder {
+    texture checkerboard
+    wrapmode box
+}
+```
+
+Select `default` to use the shape's usual mapping; `shrink` follows the surface, `tube` wraps around the axis, `box` projects onto the sides of a box, and `none` omits texture coordinates. You can qualify a case with the enum name, as in `textureWrap.box`.
+
+The way you create a shape also affects its texture coordinates. For example, `cube` and [extruding](builders.md#extrude) a square generate different default mappings.
 
 ## Normals
 

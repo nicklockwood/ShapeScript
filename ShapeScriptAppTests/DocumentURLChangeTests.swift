@@ -789,8 +789,10 @@ final class DocumentURLChangeTests: XCTestCase {
                 to: banner.superview
             )
             XCTAssertTrue(banner.hitTest(textPoint) === label)
-            let nextButton = try XCTUnwrap(banner.subviews.compactMap { $0 as? NSButton }
-                .first { $0.toolTip == "Next warning" })
+            let nextButton = try XCTUnwrap(
+                banner.subviews.compactMap { $0 as? NSButton }
+                    .first { $0.toolTip == "Next warning" }
+            )
             nextButton.performClick(nil)
             for _ in 0 ..< 200 {
                 if viewController.warningPresentation?.message != warning {
@@ -802,8 +804,10 @@ final class DocumentURLChangeTests: XCTestCase {
         XCTAssertEqual(viewController.warningPresentation?.message, warnings.first)
         XCTAssertEqual(viewController.warningPresentation?.position, 1)
         let banner = try XCTUnwrap(viewController.view.subviews.last as? NSVisualEffectView)
-        let closeButton = try XCTUnwrap(banner.subviews.compactMap { $0 as? NSButton }
-            .first { $0.toolTip == "Dismiss all warnings" })
+        let closeButton = try XCTUnwrap(
+            banner.subviews.compactMap { $0 as? NSButton }
+                .first { $0.toolTip == "Dismiss all warnings" }
+        )
         closeButton.performClick(nil)
         for _ in 0 ..< 200 {
             if viewController.warningPresentation == nil {
@@ -823,8 +827,10 @@ final class DocumentURLChangeTests: XCTestCase {
         viewController.checkDocumentWarnings(["First warning", "Second warning"])
         viewController.view.layoutSubtreeIfNeeded()
         let banner = try XCTUnwrap(viewController.view.subviews.last as? NSVisualEffectView)
-        let nextButton = try XCTUnwrap(banner.subviews.compactMap { $0 as? NSButton }
-            .first { $0.toolTip == "Next warning" })
+        let nextButton = try XCTUnwrap(
+            banner.subviews.compactMap { $0 as? NSButton }
+                .first { $0.toolTip == "Next warning" }
+        )
         nextButton.performClick(nil)
         for _ in 0 ..< 200 {
             if viewController.warningPresentation?.message == "Second warning" {
@@ -860,8 +866,10 @@ final class DocumentURLChangeTests: XCTestCase {
         XCTAssertEqual(label.string, "1/2 Example")
         XCTAssertGreaterThan(label.frame.width, 50)
         XCTAssertGreaterThan(label.frame.height, 10)
-        let nextButton = try XCTUnwrap(banner.subviews.compactMap { $0 as? NSButton }
-            .first { $0.toolTip == "Next warning" })
+        let nextButton = try XCTUnwrap(
+            banner.subviews.compactMap { $0 as? NSButton }
+                .first { $0.toolTip == "Next warning" }
+        )
         let point = nextButton.convert(
             CGPoint(x: 20, y: nextButton.bounds.midY),
             to: banner.superview

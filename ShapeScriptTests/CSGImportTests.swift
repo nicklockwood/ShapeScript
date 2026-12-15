@@ -1763,8 +1763,10 @@ final class CSGImportTests: XCTestCase {
             XCTAssertTrue(try mesh("linear_extrude(height=1) \(source)").isEmpty, source)
         }
         for modifier in ["%", "*"] {
-            XCTAssertTrue(try mesh("linear_extrude(height=1) difference() { \(modifier)square(2); square(1); }")
-                .isEmpty)
+            XCTAssertTrue(
+                try mesh("linear_extrude(height=1) difference() { \(modifier)square(2); square(1); }")
+                    .isEmpty
+            )
             for operation in ["union", "difference", "intersection"] {
                 let result = try mesh("linear_extrude(height=1) \(operation)() { square(2); \(modifier)square(1); }")
                 XCTAssertEqual(result.signedVolume, 4, accuracy: 1e-8)

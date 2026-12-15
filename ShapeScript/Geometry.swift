@@ -38,6 +38,7 @@ public final class Geometry: Hashable, @unchecked Sendable {
     public let transform: Transform
     public let material: Material
     public let smoothing: Angle?
+    public var wrapMode: Mesh.WrapMode { material.wrapMode ?? .default }
     public let children: [Geometry]
     public let isOpaque: Bool // Computed
     private let _overestimatedBounds: Bounds
@@ -565,7 +566,8 @@ public final class Geometry: Hashable, @unchecked Sendable {
                 transform: geometry.transform,
                 flipped: geometry.transform.isFlipped,
                 children: geometry.visibleChildren.map(flattenedCacheKey),
-                pointHullVersion: geometry.type.pointHullCacheVersion(smoothing: geometry.smoothing)
+                pointHullVersion: geometry.type.pointHullCacheVersion(smoothing: geometry.smoothing),
+                wrapMode: geometry.type.wrapModeCacheKey(geometry.wrapMode)
             )
         }
 
@@ -585,7 +587,8 @@ public final class Geometry: Hashable, @unchecked Sendable {
             flipped: transform.isFlipped,
             children: childKeys,
             tracksSurfaceOwners: operation.tracksSurfaceOwners && !visibleChildren.isEmpty ? true : nil,
-            pointHullVersion: type.pointHullCacheVersion(smoothing: smoothing)
+            pointHullVersion: type.pointHullCacheVersion(smoothing: smoothing),
+            wrapMode: type.wrapModeCacheKey(material.wrapMode ?? .default)
         )
 
         // Compute the overestimated, non-transformed bounds
@@ -1019,9 +1022,11 @@ public extension Geometry {
             let sideLength = sqrt(apothem * apothem + height * height)
             let scale = max(0, 1 - distance * (sideLength / apothem + 1) / height)
             let offset = distance * (1 - sideLength / apothem) / 2
-            return copy(transform: transform
-                .translated(by: .unitY * (offset / height))
-                .scaled(by: scale))
+            return copy(
+                transform: transform
+                    .translated(by: .unitY * (offset / height))
+                    .scaled(by: scale)
+            )
         case .group, .union, .xor:
             return copy(children: insetChildren())
         case .difference:
@@ -1347,6 +1352,17 @@ private extension GeometryType {
              .path, .mesh, .camera, .light:
             false
         }
+    }
+
+    var supportsWrapMode: Bool {
+        switch self {
+        case .cube, .cone, .cylinder, .icosphere, .sphere, .lathe: true
+        default: false
+        }
+    }
+
+    func wrapModeCacheKey(_ mode: Mesh.WrapMode) -> Mesh.WrapMode? {
+        supportsWrapMode && mode != .default ? mode : nil
     }
 
     func visibleChildren(in children: [Geometry]) -> [Geometry] {
@@ -2207,15 +2223,15 @@ private extension Geometry {
         case .group, .circle, .square, .text, .path, .camera, .light:
             cachedMesh = .empty
         case let .cone(segments):
-            cachedMesh = .cone(slices: segments, isCancelled: isCancelled)
+            cachedMesh = .cone(slices: segments, wrapMode: wrapMode, isCancelled: isCancelled)
         case let .cylinder(segments):
-            cachedMesh = .cylinder(slices: segments, isCancelled: isCancelled)
+            cachedMesh = .cylinder(slices: segments, wrapMode: wrapMode, isCancelled: isCancelled)
         case let .icosphere(subdivisions):
-            cachedMesh = .icosphere(subdivisions: subdivisions, isCancelled: isCancelled)
+            cachedMesh = .icosphere(subdivisions: subdivisions, wrapMode: wrapMode, isCancelled: isCancelled)
         case let .sphere(segments):
-            cachedMesh = .sphere(slices: segments, isCancelled: isCancelled)
+            cachedMesh = .sphere(slices: segments, wrapMode: wrapMode, isCancelled: isCancelled)
         case .cube:
-            cachedMesh = .cube()
+            cachedMesh = .cube(wrapMode: wrapMode)
         case let .extrude(paths, options) where paths.count == 1 && options.along.isEmpty:
             cachedMesh = .extrude(paths[0], isCancelled: isCancelled)
         case let .extrude(paths, options) where paths.count == 1 && options.along.count == 1:
@@ -2237,7 +2253,8 @@ private extension Geometry {
             }
         case let .lathe(paths, options) where paths.count == 1 && options.along.isEmpty:
             cachedMesh = .lathe(
-                paths[0], sweep: options.sweep, slices: options.segments, isCancelled: isCancelled
+                paths[0], sweep: options.sweep, slices: options.segments,
+                wrapMode: wrapMode, isCancelled: isCancelled
             )
         case let .lathe(paths, options) where paths.count == 1 && options.along.count == 1:
             cachedMesh = .lathe(
@@ -2245,6 +2262,7 @@ private extension Geometry {
                 along: options.along[0].materialToVertexColors(material: material).predividedBy(material),
                 slices: options.segments,
                 miterLimit: options.miterLimit,
+                wrapMode: wrapMode,
                 isCancelled: isCancelled
             ).vertexColorsToMaterial(material: material).replacing(material, with: nil)
         case let .fill(paths) where paths.count == 1:
@@ -2534,6 +2552,9 @@ private extension Geometry {
             preconditionFailure()
         }
         var m = self.material
+        if type.supportsWrapMode, let wrapMode = material?.wrapMode {
+            m.wrapMode = wrapMode
+        }
         if let material, case let .mesh(mesh) = type {
             m = m.withOverrides(material)
             let recolored = material.albedo == nil ? mesh : mesh.withoutVertexColors()
@@ -2591,13 +2612,14 @@ private extension Geometry {
             isBackground: isBackground,
             cache: cache
         )
+        let isChangingWrapMode = material?.wrapMode != nil && copy.cacheKey != cacheKey
         let isChangingSmoothing = smoothing != nil && copy.cacheKey != cacheKey
         let isChangingMesh = if case let .mesh(original) = self.type, case let .mesh(updated) = type {
             original != updated
         } else {
             false
         }
-        if isRemovingUnfocusedChildren || isRemovingHiddenGeometry || isChangingMesh {
+        if isRemovingUnfocusedChildren || isRemovingHiddenGeometry || isChangingMesh || isChangingWrapMode {
             copy.cachedMesh = nil
         } else if isChangingSmoothing, let smoothing {
             // Keep baked leaf meshes ready for use as boolean operands.

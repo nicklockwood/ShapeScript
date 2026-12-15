@@ -170,6 +170,7 @@ extension Material: Loggable {
             metallicity.map { "metallicity \(Value.numberOrTexture($0).logDescription)" },
             roughness.map { "roughness \(Value.numberOrTexture($0).logDescription)" },
             glow.map { "glow \($0.logDescription)" },
+            wrapMode.map { "wrapmode \($0.scriptName)" },
         ].compactMap { $0 }
 
         switch fields.count {

@@ -174,6 +174,11 @@ extension Symbols {
         }, { context in
             .colorOrTexture(context.state.material.glow ?? .color(.black))
         }),
+        "wrapmode": .property(Mesh.WrapMode.scriptEnum.caseType, { parameter, context in
+            context.state.material.wrapMode = Mesh.WrapMode(scriptValue: parameter)
+        }, { context in
+            (context.state.material.wrapMode ?? .default).scriptValue
+        }),
         "material": .property(.finite(.material), { parameter, context in
             context.state.material = parameter.value as? Material ?? .default
         }, { context in
@@ -794,9 +799,11 @@ extension Symbols {
         "split": .function(.tuple([.string, .string]), .list(.string)) { value, _ in
             let string = value.tupleValue[0] as! String
             let separator = value.tupleValue[1] as! String
-            return .list(string
-                .components(separatedBy: separator)
-                .map { .string($0) })
+            return .list(
+                string
+                    .components(separatedBy: separator)
+                    .map { .string($0) }
+            )
         },
         "join": .function(.tuple([.list(.any), .string]), .string) { value, _ in
             guard case let .tuple(args) = value, args.count == 2,
@@ -947,6 +954,7 @@ extension Symbols {
         horizontalAlignment.identity.name: .init(getter: .enumeration(horizontalAlignment)),
         verticalAlignment.identity.name: .init(getter: .enumeration(verticalAlignment)),
         textDirection.identity.name: .init(getter: .enumeration(textDirection)),
+        Mesh.WrapMode.scriptEnum.identity.name: .init(getter: .enumeration(Mesh.WrapMode.scriptEnum)),
     ]
 
     static let global: Symbols = _merge(functions, colors, textures, meshes, paths, points, enumerations)

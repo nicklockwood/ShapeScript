@@ -17,6 +17,16 @@ import SceneKit.ModelIO
 #endif
 
 final class MaterialTests: XCTestCase {
+    func testWrapModeRoundTrip() throws {
+        let decoder = JSONDecoder()
+        let legacy = try decoder.decode(Material.self, from: Data("{}".utf8))
+        XCTAssertNil(legacy.wrapMode)
+        var material = legacy
+        material.wrapMode = .box
+        let data = try JSONEncoder().encode(material)
+        XCTAssertEqual(try decoder.decode(Material.self, from: data), material)
+    }
+
     func testEmbeddedTexturesHaveContentIdentity() {
         let first = Texture.data(Data([1, 2, 3]))
         let same = Texture.data(Data([1, 2, 3]))

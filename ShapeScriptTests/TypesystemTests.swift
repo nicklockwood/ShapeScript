@@ -1679,7 +1679,8 @@ final class TypesystemTests: XCTestCase {
             normals: nil,
             metallicity: .color(.init(white: 0.5, alpha: 0.5)),
             roughness: nil,
-            glow: nil
+            glow: nil,
+            wrapMode: nil
         )))
     }
 

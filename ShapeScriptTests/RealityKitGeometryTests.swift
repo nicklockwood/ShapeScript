@@ -60,8 +60,10 @@ final class RealityKitGeometryTests: XCTestCase {
             XCTAssertEqual(descriptors.contains(where: \.usesPhysicallyBasedMaterials), expected)
             var wireframe = Scene.OutputOptions.default
             wireframe.wireframe = true
-            XCTAssertFalse(scene.realityKitEntityDescriptors(with: wireframe)
-                .contains(where: \.usesPhysicallyBasedMaterials))
+            XCTAssertFalse(
+                scene.realityKitEntityDescriptors(with: wireframe)
+                    .contains(where: \.usesPhysicallyBasedMaterials)
+            )
         }
     }
 

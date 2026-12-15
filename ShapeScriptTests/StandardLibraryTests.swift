@@ -50,6 +50,83 @@ final class StandardLibraryTests: XCTestCase {
         }
     }
 
+    func testWrapModeEnumWorksInMaterialBlocks() throws {
+        let program = try parse("""
+        print textureWrap.cases
+        wrapmode "tube"
+        print material.wrapmode.name
+        define finish material {
+            wrapmode textureWrap.box
+        }
+        print finish.wrapmode
+        sphere { material finish }
+        """)
+        let delegate = TestDelegate()
+        let context = EvaluationContext(source: program.source, delegate: delegate)
+        try program.evaluate(in: context)
+        XCTAssertEqual(delegate.log, ["default", "shrink", "tube", "box", "none", "tube", "box"])
+        let sphere = try XCTUnwrap(context.state.children.first?.value as? Geometry)
+        XCTAssertEqual(sphere.wrapMode, .box)
+        XCTAssertEqual(sphere.mesh(), Mesh.sphere(wrapMode: .box))
+    }
+
+    func testWrapModeNoneDisablesCoordinatesWithoutReusingDefaultMeshes() throws {
+        let shapes = """
+        cube
+        cone
+        cylinder
+        sphere
+        icosphere
+        lathe {
+            path {
+                point 0 1
+                point 1 0
+                point 0 0
+            }
+        }
+        lathe {
+            along path {
+                point 0 0 0
+                point 0 2 0
+            }
+            path {
+                point 0 1
+                point 1 0
+                point 0 0
+            }
+        }
+        """
+        let program = try parse("\(shapes)\nwrapmode none\n\(shapes)")
+        let cache = GeometryCache(diskCache: nil)
+        let context = EvaluationContext(source: program.source, delegate: nil, geometryCache: cache)
+        try program.evaluate(in: context)
+        let geometries = context.state.children.compactMap { $0.value as? Geometry }
+        XCTAssertEqual(geometries.count, 14)
+        for (standard, unwrapped) in zip(geometries.prefix(7), geometries.suffix(7)) {
+            let mesh = try XCTUnwrap(standard.mesh())
+            let unwrappedMesh = try XCTUnwrap(unwrapped.mesh())
+            XCTAssertTrue(mesh.polygons.hasTexcoords)
+            XCTAssertFalse(unwrappedMesh.polygons.hasTexcoords, "\(unwrapped.type)")
+            XCTAssertEqual(unwrappedMesh.bounds, mesh.bounds)
+            XCTAssertNotEqual(standard.cacheKey, unwrapped.cacheKey)
+        }
+    }
+
+    func testWrapModeMaterialOverrideRebuildsAnExistingMesh() throws {
+        let program = try parse("sphere { wrapmode tube }")
+        let cache = GeometryCache(diskCache: nil)
+        let context = EvaluationContext(source: program.source, delegate: nil, geometryCache: cache)
+        try program.evaluate(in: context)
+        let sphere = try XCTUnwrap(context.state.children.first?.value as? Geometry)
+        let original = try XCTUnwrap(sphere.mesh())
+        var material = Material.default
+        material.wrapMode = .default
+        let copy = sphere.with(transform: .identity, material: material, smoothing: nil) { nil }
+        XCTAssertEqual(copy.wrapMode, .default)
+        XCTAssertNotEqual(copy.mesh(), original)
+        XCTAssertEqual(copy.mesh(), Mesh.sphere())
+    }
+
     // MARK: Color
 
     func testColorInRoot() throws {

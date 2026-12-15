@@ -238,7 +238,8 @@ final class LoggingTests: XCTestCase {
             normals: nil,
             metallicity: .color(.white),
             roughness: nil,
-            glow: nil
+            glow: nil,
+            wrapMode: nil
         )
         XCTAssertEqual(input.logDescription, """
         material {

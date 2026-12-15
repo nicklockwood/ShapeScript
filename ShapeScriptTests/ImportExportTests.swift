@@ -366,8 +366,10 @@ final class ImportExportTests: XCTestCase {
                 XCTAssertEqual(message, "Unescaped control character")
                 XCTAssertEqual(range.lowerBound, json.range(of: "🙃,")?.upperBound)
             } else {
-                XCTAssert(message.hasPrefix("Unescaped control character") ||
-                    message.hasPrefix("Badly formed array"))
+                XCTAssert(
+                    message.hasPrefix("Unescaped control character") ||
+                        message.hasPrefix("Badly formed array")
+                )
             }
         }
     }

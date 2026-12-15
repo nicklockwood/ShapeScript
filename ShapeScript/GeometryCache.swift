@@ -308,6 +308,7 @@ extension GeometryCache {
         let children: [Key]
         var tracksSurfaceOwners: Bool?
         var pointHullVersion: Int?
+        var wrapMode: Mesh.WrapMode?
     }
 
     subscript(mesh geometry: Geometry) -> Mesh? {

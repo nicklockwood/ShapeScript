@@ -366,11 +366,13 @@ final class ConsoleViewController: UIViewController {
     }
 
     private var minimumHeight: CGFloat {
-        ceil(textView.contentInset.top +
-            textView.contentInset.bottom +
-            consoleFont.lineHeight +
-            textView.textContainerInset.top +
-            textView.textContainerInset.bottom)
+        ceil(
+            textView.contentInset.top +
+                textView.contentInset.bottom +
+                consoleFont.lineHeight +
+                textView.textContainerInset.top +
+                textView.textContainerInset.bottom
+        )
     }
 
     private func contentHeight(maximum maximumHeight: CGFloat) -> CGFloat {
