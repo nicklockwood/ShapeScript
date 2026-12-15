@@ -1259,6 +1259,33 @@ final class InterpreterTests: XCTestCase {
         XCTAssertEqual(error.suggestion, "linespacing")
     }
 
+    func testSpellingSuggestionsIncludeAvailableAliases() {
+        for (source, typo, expected) in [
+            ("mitrelimit 2", "mitrelimit", "mitreLimit"),
+            ("print mitrelimit", "mitrelimit", "mitreLimit"),
+            ("miterlimit 2", "miterlimit", "miterLimit"),
+            ("colou red", "colou", "colour"),
+        ] {
+            XCTAssertThrowsError(try evaluate(parse(source), delegate: nil), source) { error in
+                let error = error as? RuntimeError
+                XCTAssertEqual(error?.hint, "Did you mean '\(expected)'?", source)
+                XCTAssertEqual(error.map { String(source[$0.range]) }, typo, source)
+            }
+        }
+    }
+
+    func testSpellingSuggestionsExcludeUnavailableAliases() {
+        let source = "cube { mitrelimit 2 }"
+        XCTAssertThrowsError(try evaluate(parse(source), delegate: nil)) { error in
+            let error = error as? RuntimeError
+            guard case let .unknownSymbol("mitrelimit", options)? = error?.type else {
+                return XCTFail("Expected an unknown symbol error")
+            }
+            XCTAssertFalse(options.contains("mitreLimit"))
+            XCTAssertNotEqual(error?.suggestion, "mitreLimit")
+        }
+    }
+
     func testCheckerboardMisspellingAlternative() {
         #if canImport(CoreGraphics) && canImport(ImageIO)
         let source = "checkboard"

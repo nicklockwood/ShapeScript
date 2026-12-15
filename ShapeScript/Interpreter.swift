@@ -969,7 +969,6 @@ private extension RuntimeError {
         "exclusiveor": ["xor"],
         "sweep": ["extrude"],
         "align": ["alignment"],
-        "mitrelimit": ["miterLimit"],
         "head": ["first"],
         "tail": ["last", "allButFirst"],
         "rest": ["allButFirst"],

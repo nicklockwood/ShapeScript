@@ -341,14 +341,22 @@ extension EvaluationContext {
         Symbols.global.merging(symbols) { $1 }.merging(userSymbols) { $1 }
     }
 
+    private func symbolNames(where matches: (SymbolPair) -> Bool) -> [String] {
+        let symbols = allSymbols
+        let aliases = Self.altNames.keys.sorted().filter { name in
+            symbols[name] == nil && symbol(for: name).map(matches) == true
+        }
+        return symbols.filter { matches($1) }.keys + aliases
+    }
+
     /// Symbols that can be used in an expression (i.e. that return a value)
     var expressionSymbols: [String] {
-        allSymbols.filter { $1.isExpression }.keys + ["else"]
+        symbolNames(where: \.isExpression) + ["else"]
     }
 
     /// Symbols that can be used as a command (i.e. that accept an argument)
     var commandSymbols: [String] {
-        allSymbols.filter { $1.isCommand }.keys + Keyword.allCases.map(\.rawValue)
+        symbolNames(where: \.isCommand) + Keyword.allCases.map(\.rawValue)
     }
 
     /// Return a symbol's script value, including an explicit `none`.
