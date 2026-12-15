@@ -501,11 +501,11 @@ extension Symbols {
                 }
             }
             endPath()
-            if subpaths.count != 1 {
-                subpaths = [Path(subpaths: subpaths)]
+            var path = subpaths.count == 1 ? subpaths[0] : Path(subpaths: subpaths)
+            if let rule = Path.WindingRule(scriptCase: context.value(for: "fillrule")) {
+                path.windingRule = rule
             }
-            let path = length.map { subpaths[0].withLength($0) } ?? subpaths[0]
-            return context.pathValue(path)
+            return context.pathValue(length.map(path.withLength) ?? path)
         },
         "arc": .block(.init(_merge(.polygon, .name), [
             "angle": .finite(.halfturns),
@@ -945,6 +945,7 @@ extension Symbols {
         TextAlignment.Vertical.scriptEnum,
         TextDirection.scriptEnum,
         Mesh.WrapMode.scriptEnum,
+        Path.WindingRule.scriptEnum,
     ].map { ($0.identity.name, SymbolPair(getter: .enumeration($0))) })
 
     static let global: Symbols = _merge(functions, colors, textures, meshes, paths, points, enumerations)

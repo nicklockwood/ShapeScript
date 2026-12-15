@@ -442,7 +442,11 @@ extension BlockType {
     static let shape: Self = .init(.shape, [:], .void, .mesh)
     static let group: Self = .init(.group, [:], .mesh, .mesh)
     static let path: Self = .init(
-        .path, ["length": .finite(.number), "size": .finite(.size)],
+        .path, [
+            "length": .finite(.number),
+            "size": .finite(.size),
+            "fillrule": Path.WindingRule.scriptType,
+        ],
         .union([.point, .path]), .path, capturesPointDetail: true
     )
     static let pathShape: Self = .init(.pathShape, [:], .void, .path)

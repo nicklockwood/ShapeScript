@@ -226,6 +226,10 @@ private extension MemberProperties {
     ]
 
     static let path: MemberProperties = [
+        "fillrule": .init(Path.WindingRule.scriptType) { value, _ in
+            guard case let .path(path) = value else { return nil }
+            return path.windingRule.scriptCase
+        },
         "bounds": .init(.bounds) { value, _ in
             guard case let .path(path) = value else { return nil }
             return .bounds(path.bounds)
@@ -600,7 +604,8 @@ private extension MemberwiseConstructor {
 
     static let path = MemberwiseConstructor { values in
         let points = values["points"]?.tupleValue as? [PathPoint] ?? []
-        let path = Path(points)
+        let rule = Path.WindingRule(scriptCase: values["fillrule"]) ?? .default
+        let path = Path(points, windingRule: rule)
         return .path(values["color"]?.optionalValue.map { path.withColor($0.colorValue) } ?? path)
     }
 

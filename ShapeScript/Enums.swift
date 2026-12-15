@@ -224,6 +224,10 @@ extension Mesh.WrapMode: ScriptEnum {
     static let mapping = NativeEnum<Self>("textureWrap")
 }
 
+extension Path.WindingRule: ScriptEnum {
+    static let mapping = NativeEnum<Self>("windingRule")
+}
+
 extension TextAlignment.Horizontal: ScriptEnum {
     static let mapping = NativeEnum<Self>("horizontalAlignment")
 }

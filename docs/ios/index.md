@@ -59,6 +59,7 @@
         - [Regular Polygons](paths.md#regular-polygons)
         - [Procedural Paths](paths.md#procedural-paths)
         - [Nested Paths](paths.md#nested-paths)
+        - [Fill Rule](paths.md#fill-rule)
         - [Path Colors](paths.md#path-colors)
         - [Point Orientation](paths.md#point-orientation)
         - [SVG Paths](paths.md#svg-paths)

@@ -226,6 +226,39 @@ final class StandardLibraryTests: XCTestCase {
         ])
     }
 
+    func testPathFillRuleControlsFillAndExtrusion() throws {
+        for (setting, rule, area) in [
+            ("", Path.WindingRule.default, 12.0),
+            ("fillrule evenOdd", .evenOdd, 12.0),
+            ("fillrule windingRule.nonZero", .nonZero, 16.0),
+        ] {
+            let delegate = TestDelegate()
+            let scene = try evaluate(parse("""
+            define profile path {
+                \(setting)
+                square { size 4 }
+                square { size 2 }
+            }
+            define copiedPath path { profile }
+            define resetPath path {
+                fillrule default
+                profile
+            }
+            print copiedPath.fillrule.name resetPath.fillrule.name
+            fill copiedPath
+            extrude copiedPath
+            """), delegate: delegate)
+
+            XCTAssertEqual(delegate.log, [rule.rawValue, "default"], setting)
+            XCTAssertEqual(scene.children.count, 2, setting)
+            let fill = try XCTUnwrap(scene.children.first?.mesh())
+            let extrusion = try XCTUnwrap(scene.children.last?.mesh())
+            XCTAssertEqual(fill.surfaceArea, 2 * area, accuracy: 1e-8, setting)
+            XCTAssertEqual(extrusion.signedVolume, area, accuracy: 1e-8, setting)
+            XCTAssertTrue(extrusion.isWatertight, setting)
+        }
+    }
+
     func testOpenNestedPathIsAddedToCurrentPath() throws {
         let program = try parse("""
         path {

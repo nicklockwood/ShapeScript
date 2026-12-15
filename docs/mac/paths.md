@@ -308,6 +308,20 @@ path {
 
 ![Overlapping Circles](../images/overlapping-circles.png)
 
+## Fill Rule
+
+Set `fillrule` inside a `path` block to control how its contours are filled. `evenOdd` alternates between filled regions and holes as contours nest. `nonZero` uses the contour directions. With `nonZero`, a nested contour with the same direction stays filled, and reversing it makes a hole. Use `default` to select the usual behavior for the operation.
+
+```swift
+fill path {
+    fillrule evenOdd
+    square { size 4 }
+    square { size 2 }
+}
+```
+
+You can qualify a case as `windingRule.evenOdd` or read the rule from a path using its `.fillrule` member.
+
 ## Path Colors
 
 Paths cannot currently be textured, but they inherit the current [material color](materials.md#color). Color can also be applied to individual points within a path. When neighboring path points have different colors applied, the color will be smoothly interpolated between them, creating a gradient:

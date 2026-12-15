@@ -1526,8 +1526,10 @@ final class TypesystemTests: XCTestCase {
                 .point(PathPoint(1, 0)),
                 .point(PathPoint(1, 1)),
             ]),
+            "fillrule": .string("nonZero"),
         ])
         let path = try XCTUnwrap(value.as(type)?.value as? Path)
+        XCTAssertEqual(path.windingRule, .nonZero)
         XCTAssertEqual(path.points.map(\.position), [
             Vector(0, 0, 0),
             Vector(1, 0, 0),
