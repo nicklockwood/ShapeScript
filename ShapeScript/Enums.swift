@@ -3,6 +3,7 @@
 //  ShapeScript Lib
 //
 
+import Euclid
 import Foundation
 
 struct EnumIdentity: Hashable, Sendable, Comparable {
@@ -162,6 +163,72 @@ struct Enum: Hashable, Sendable {
         hasher.combine(identity)
         hasher.combine(valueType)
     }
+}
+
+/// A native type exposed as a built-in ShapeScript enum.
+protocol ScriptEnum: Equatable, Sendable {
+    static var mapping: NativeEnum<Self> { get }
+}
+
+extension ScriptEnum {
+    static var scriptEnum: Enum { mapping.declaration }
+    static var scriptType: ValueType { scriptEnum.caseType }
+
+    var scriptCase: Value { Self.mapping.scriptCase(for: self) }
+    var scriptName: String { scriptCase.stringValue }
+
+    /// Converts a script case after the interpreter has applied enum coercion.
+    init?(scriptCase: Value?) {
+        guard let value = Self.mapping.nativeCase(for: scriptCase) else { return nil }
+        self = value
+    }
+}
+
+/// The declaration and case mapping for a native enum.
+struct NativeEnum<Native: Equatable & Sendable>: Sendable {
+    fileprivate let declaration: Enum
+    private let cases: [(name: String, value: Native)]
+
+    init(_ name: String, _ members: [(name: String, value: Native)]) {
+        self.declaration = .named(name, members.map(\.name))
+        self.cases = members
+    }
+
+    init(_ name: String) where Native: CaseIterable & RawRepresentable, Native.RawValue == String {
+        self.init(name, Native.allCases.map { ($0.rawValue, $0) })
+    }
+
+    fileprivate func scriptCase(for native: Native) -> Value {
+        guard let name = cases.first(where: { $0.value == native })?.name,
+              let member = declaration.member(name)
+        else {
+            preconditionFailure("Missing native case in '\(declaration.identity.name)'")
+        }
+        return member.value
+    }
+
+    fileprivate func nativeCase(for value: Value?) -> Native? {
+        guard case let .enumCase(value)? = value?.unpretransformed(),
+              let member = value.candidates.first(where: { $0.identity == declaration.identity })
+        else { return nil }
+        return cases.first(where: { $0.name == member.name })?.value
+    }
+}
+
+extension Mesh.WrapMode: ScriptEnum {
+    static let mapping = NativeEnum<Self>("textureWrap")
+}
+
+extension TextAlignment.Horizontal: ScriptEnum {
+    static let mapping = NativeEnum<Self>("horizontalAlignment")
+}
+
+extension TextAlignment.Vertical: ScriptEnum {
+    static let mapping = NativeEnum<Self>("verticalAlignment")
+}
+
+extension TextDirection: ScriptEnum {
+    static let mapping = NativeEnum<Self>("textDirection")
 }
 
 struct EnumCase: Hashable, Sendable {

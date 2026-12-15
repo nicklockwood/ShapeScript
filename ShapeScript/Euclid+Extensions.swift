@@ -8,7 +8,7 @@
 
 import Euclid
 
-enum TextDirection: String, CaseIterable {
+enum TextDirection: String, CaseIterable, Sendable {
     case natural, ltr, rtl
 }
 
@@ -159,13 +159,10 @@ extension NSAttributedString {
 
 extension TextAlignment {
     init(_ value: Value?) {
-        let names: [String] = value?.values.compactMap {
-            guard case let .enumCase(value) = $0.unpretransformed() else { return nil }
-            return value.name
-        } ?? []
+        let values = value?.values ?? []
         self.init(
-            horizontal: names.first.flatMap(Horizontal.init(rawValue:)) ?? .left,
-            vertical: names.dropFirst().first.flatMap(Vertical.init(rawValue:)) ?? .baseline
+            horizontal: Horizontal(scriptCase: values.first) ?? .left,
+            vertical: Vertical(scriptCase: values.dropFirst().first) ?? .baseline
         )
     }
 }

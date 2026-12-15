@@ -156,9 +156,9 @@ private extension MemberProperties {
             guard case let .material(material) = value else { return nil }
             return material.glow.flatMap { .colorOrTexture($0) } ?? .color(.black)
         },
-        "wrapmode": .init(Mesh.WrapMode.scriptEnum.caseType) { value, _ in
+        "wrapmode": .init(Mesh.WrapMode.scriptType) { value, _ in
             guard case let .material(material) = value else { return nil }
-            return (material.wrapMode ?? .default).scriptValue
+            return (material.wrapMode ?? .default).scriptCase
         },
     ]
 
@@ -625,7 +625,7 @@ private extension MemberwiseConstructor {
             metallicity: values["metallicity"]?.numberOrTextureValue,
             roughness: values["roughness"]?.numberOrTextureValue,
             glow: values["glow"]?.colorOrTextureValue,
-            wrapMode: Mesh.WrapMode(scriptValue: values["wrapmode"])
+            wrapMode: Mesh.WrapMode(scriptCase: values["wrapmode"])
         ))
     }
 

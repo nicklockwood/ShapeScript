@@ -83,30 +83,6 @@ public struct Material: Hashable, Sendable, Codable {
     public var wrapMode: Optional<Mesh.WrapMode>
 }
 
-extension Mesh.WrapMode {
-    private static let scriptModes: [Self] = [.default, .shrink, .tube, .box, .none]
-    static let scriptEnum = Enum.named("textureWrap", scriptModes.map(\.scriptName))
-
-    var scriptName: String {
-        switch self {
-        case .default: "default"
-        case .shrink: "shrink"
-        case .tube: "tube"
-        case .box: "box"
-        case .none: "none"
-        }
-    }
-
-    var scriptValue: Value { Self.scriptEnum.member(scriptName)!.value }
-
-    init?(scriptValue: Value?) {
-        guard let name = scriptValue?.stringValue,
-              let mode = Self.scriptModes.first(where: { $0.scriptName == name })
-        else { return nil }
-        self = mode
-    }
-}
-
 public extension Material {
     static let `default`: Material = .init()
 

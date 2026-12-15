@@ -174,10 +174,10 @@ extension Symbols {
         }, { context in
             .colorOrTexture(context.state.material.glow ?? .color(.black))
         }),
-        "wrapmode": .property(Mesh.WrapMode.scriptEnum.caseType, { parameter, context in
-            context.state.material.wrapMode = Mesh.WrapMode(scriptValue: parameter)
+        "wrapmode": .property(Mesh.WrapMode.scriptType, { parameter, context in
+            context.state.material.wrapMode = Mesh.WrapMode(scriptCase: parameter)
         }, { context in
-            (context.state.material.wrapMode ?? .default).scriptValue
+            (context.state.material.wrapMode ?? .default).scriptCase
         }),
         "material": .property(.finite(.material), { parameter, context in
             context.state.material = parameter.value as? Material ?? .default
@@ -579,10 +579,10 @@ extension Symbols {
             .textStyle.merging([
                 "along": .path,
                 "wrapwidth": .constrained(.number, .nonNegative(subject: "Wrap width")),
-                "direction": textDirection.caseType,
+                "direction": TextDirection.scriptType,
                 "alignment": .tuple([
-                    horizontalAlignment.caseType,
-                    .optional(verticalAlignment.caseType),
+                    TextAlignment.Horizontal.scriptType,
+                    .optional(TextAlignment.Vertical.scriptType),
                 ]),
             ]) { $1 },
             .text, .list(.path)
@@ -594,7 +594,7 @@ extension Symbols {
                 along: along,
                 wrapWidth: width == .infinity ? nil : width,
                 alignment: TextAlignment(context.value(for: "alignment")),
-                direction: TextDirection(rawValue: context.value(for: "direction")?.stringValue ?? "") ?? .natural,
+                direction: TextDirection(scriptCase: context.value(for: "direction")) ?? .natural,
                 detail: context.state.detail / 8,
                 isCancelled: context.isCancelled
             )), in: context, children: []))
@@ -940,22 +940,12 @@ extension Symbols {
         }),
     ])
 
-    private static let horizontalAlignment = Enum.named(
-        "horizontalAlignment", TextAlignment.Horizontal.allCases.map(\.rawValue)
-    )
-
-    private static let verticalAlignment = Enum.named(
-        "verticalAlignment", TextAlignment.Vertical.allCases.map(\.rawValue)
-    )
-
-    private static let textDirection = Enum.named("textDirection", TextDirection.allCases.map(\.rawValue))
-
-    private static let enumerations: Symbols = [
-        horizontalAlignment.identity.name: .init(getter: .enumeration(horizontalAlignment)),
-        verticalAlignment.identity.name: .init(getter: .enumeration(verticalAlignment)),
-        textDirection.identity.name: .init(getter: .enumeration(textDirection)),
-        Mesh.WrapMode.scriptEnum.identity.name: .init(getter: .enumeration(Mesh.WrapMode.scriptEnum)),
-    ]
+    private static let enumerations: Symbols = Dictionary(uniqueKeysWithValues: [
+        TextAlignment.Horizontal.scriptEnum,
+        TextAlignment.Vertical.scriptEnum,
+        TextDirection.scriptEnum,
+        Mesh.WrapMode.scriptEnum,
+    ].map { ($0.identity.name, SymbolPair(getter: .enumeration($0))) })
 
     static let global: Symbols = _merge(functions, colors, textures, meshes, paths, points, enumerations)
     static let node: Symbols = _merge(transform, name, background)

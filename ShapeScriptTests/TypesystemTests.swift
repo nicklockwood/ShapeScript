@@ -1672,7 +1672,7 @@ final class TypesystemTests: XCTestCase {
 
     func testCastObjectToMaterial() {
         let type = ValueType.material
-        let value = Value.object(["color": .color(.red), "metallicity": .number(0.5)])
+        let value = Value.object(["color": .color(.red), "metallicity": .number(0.5), "wrapmode": .string("box")])
         XCTAssertEqual(value.as(type), .material(.init(
             opacity: nil,
             albedo: .color(.red),
@@ -1680,7 +1680,7 @@ final class TypesystemTests: XCTestCase {
             metallicity: .color(.init(white: 0.5, alpha: 0.5)),
             roughness: nil,
             glow: nil,
-            wrapMode: nil
+            wrapMode: .box
         )))
     }
 

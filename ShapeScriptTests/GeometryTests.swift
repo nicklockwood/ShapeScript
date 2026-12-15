@@ -222,6 +222,10 @@ final class GeometryTests: XCTestCase {
             try paths(rtl, alignment: "leading", options: "direction ltr"),
             try paths(rtl, alignment: "left", options: "direction ltr")
         )
+        XCTAssertEqual(
+            try paths(rtl, alignment: #""leading" "top""#, options: #"direction "ltr""#),
+            try paths(rtl, alignment: "left top", options: "direction ltr")
+        )
         XCTAssertEqual(try paths("Hello", alignment: "leading"), try paths("Hello", alignment: "left"))
     }
 
