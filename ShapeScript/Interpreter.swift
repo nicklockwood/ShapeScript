@@ -995,6 +995,7 @@ private extension RuntimeError {
         "elsif": ["else if"],
         "elseif": ["else if"],
         "default": ["else"],
+        "auto": ["default"],
         "metalness": ["metallicity"],
         "metallicness": ["metallicity"],
         "metallicity": ["material"],
@@ -2501,6 +2502,9 @@ extension Expression {
             }
         } catch var error as RuntimeError {
             if case .unknownSymbol(let name, var options) = error.type {
+                for case let .enumCase(enumeration) in type.subtypes {
+                    options += enumeration.names
+                }
                 options += InfixOperator.allCases.map(\.rawValue)
                 error = RuntimeError(.unknownSymbol(name, options: options), at: error.range)
             }

@@ -102,6 +102,9 @@ struct Enum: Hashable, Sendable {
             value.as(valueType)?.unpretransformed()
         }
         let matches = names.filter { $0 == name || (rawValue != nil && members[$0] == rawValue) }
+        if matches.isEmpty, name == "auto", names.contains("default") {
+            throw unknownCase("auto")
+        }
         if matches.count > 1 {
             let choices = matches.map { "'\(identity.name).\($0)'" }.joined(separator: ", ")
             let input = value == .void ? "()" : value.stringValue
@@ -156,8 +159,12 @@ struct Enum: Hashable, Sendable {
     private func qualifiedMemberName(_ name: String) throws -> String {
         if names.contains(name) { return name }
         if let alias = EvaluationContext.altNames[name], names.contains(alias) { return alias }
+        throw unknownCase(name)
+    }
+
+    private func unknownCase(_ name: String) -> RuntimeErrorType {
         let options = hasCasesMember ? names + ["cases"] : names
-        throw RuntimeErrorType.unknownMember(name, of: "enum '\(identity.name)'", options: options)
+        return .unknownMember(name, of: "enum '\(identity.name)'", options: options)
     }
 
     static func == (lhs: Self, rhs: Self) -> Bool {

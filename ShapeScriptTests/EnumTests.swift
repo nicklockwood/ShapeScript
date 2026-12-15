@@ -35,6 +35,27 @@ final class EnumTests: XCTestCase {
         }
     }
 
+    func testAutoSuggestsDefaultWhenAvailableInTheEnum() throws {
+        for (source, argument) in [
+            ("path { fillrule auto }", "auto"),
+            ("path { fillrule windingRule.auto }", "auto"),
+            (#"path { fillrule "auto" }"#, #""auto""#),
+            ("wrapmode auto", "auto"),
+        ] {
+            XCTAssertThrowsError(try evaluate(parse(source), delegate: nil), source) { error in
+                let error = error as? RuntimeError
+                XCTAssertEqual(error?.hint, "Did you mean 'default'?", source)
+                XCTAssertEqual(error.map { String(source[$0.range]) }, argument, source)
+            }
+        }
+    }
+
+    func testAutoDoesNotSuggestDefaultWhenTheEnumHasNoDefaultCase() throws {
+        XCTAssertThrowsError(try evaluate(parse("text { direction auto }"), delegate: nil)) { error in
+            XCTAssertNotEqual((error as? RuntimeError)?.suggestion, "default")
+        }
+    }
+
     func testEnumDeclarationStoresAnglesAsNumbers() throws {
         let program = try parse("""
         define constants enum {
