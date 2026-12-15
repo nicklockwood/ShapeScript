@@ -225,33 +225,55 @@ final class ViewTests: XCTestCase {
         let spinner = try XCTUnwrap(indicator.subviews.compactMap { $0 as? NSProgressIndicator }.first)
         let ring = try XCTUnwrap(indicator.subviews.compactMap { $0 as? CircularProgressView }.first)
         defer { indicator.isActive = false }
+        let clock = ContinuousClock()
+        let startedAt = clock.now
         indicator.isActive = true
-        try await Task.sleep(for: .milliseconds(600))
+        XCTAssertEqual(ring.alphaValue, 0)
         XCTAssertEqual(spinner.controlSize, .small)
-        XCTAssertEqual(spinner.alphaValue, 1)
-        XCTAssertEqual(ring.alphaValue, 0)
+        try await waitForLoadingIndicator("Startup spinner should appear") {
+            spinner.alphaValue == 1 && ring.alphaValue == 0
+        }
 
-        // Progress updates must not shorten or restart the initial spinner interval.
+        // Update late enough that a restarted two-second timer would miss the timeout.
+        try await clock.sleep(until: startedAt.advanced(by: .milliseconds(1400)))
+        let updatedAt = clock.now
         indicator.progress = 0.2
-        try await Task.sleep(for: .milliseconds(2000))
-        XCTAssertEqual(spinner.alphaValue, 0)
-        XCTAssertEqual(ring.alphaValue, 1)
+        try await waitForLoadingIndicator(
+            "Ring should appear on the original startup timer", timeout: .milliseconds(1900)
+        ) {
+            spinner.alphaValue == 0 && ring.alphaValue == 1
+        }
+        XCTAssertGreaterThanOrEqual(startedAt.duration(to: clock.now), .seconds(2))
 
-        try await Task.sleep(for: .seconds(4))
-        XCTAssertEqual(spinner.alphaValue, 0)
-        XCTAssertEqual(ring.alphaValue, 1)
-
-        try await Task.sleep(for: .seconds(5))
-        XCTAssertEqual(spinner.alphaValue, 1)
-        XCTAssertEqual(ring.alphaValue, 0)
+        try await waitForLoadingIndicator("Spinner should return when progress stalls", timeout: .seconds(14)) {
+            spinner.alphaValue == 1 && ring.alphaValue == 0
+        }
+        XCTAssertGreaterThanOrEqual(updatedAt.duration(to: clock.now), .seconds(10))
 
         indicator.progress = 0.4
-        try await Task.sleep(for: .milliseconds(600))
-        XCTAssertEqual(spinner.alphaValue, 0)
-        XCTAssertEqual(ring.alphaValue, 1)
+        try await waitForLoadingIndicator("Ring should return when progress resumes") {
+            spinner.alphaValue == 0 && ring.alphaValue == 1
+        }
         indicator.isActive = false
-        try await Task.sleep(for: .milliseconds(600))
-        XCTAssertTrue(indicator.isHidden)
+        try await waitForLoadingIndicator("Indicator should hide when loading finishes") {
+            indicator.isHidden
+        }
+    }
+
+    @available(macOS 13.0, *)
+    private func waitForLoadingIndicator(
+        _ message: String,
+        timeout: Duration = .seconds(2),
+        file: StaticString = #filePath,
+        line: UInt = #line,
+        until condition: () -> Bool
+    ) async throws {
+        let clock = ContinuousClock()
+        let deadline = clock.now.advanced(by: timeout)
+        while !condition(), clock.now < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertTrue(condition(), message, file: file, line: line)
     }
 
     @available(macOS 13.0, *)
