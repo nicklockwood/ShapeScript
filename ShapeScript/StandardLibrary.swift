@@ -578,7 +578,7 @@ extension Symbols {
             .pathShape,
             .textStyle.merging([
                 "along": .path,
-                "wrapwidth": .constrained(.number, .nonNegative(subject: "Wrap width")),
+                "wrapwidth": .optional(.constrained(.number, .nonNegative(subject: "Wrap width"))),
                 "direction": TextDirection.scriptType,
                 "alignment": .tuple([
                     TextAlignment.Horizontal.scriptType,
@@ -588,7 +588,7 @@ extension Symbols {
             .text, .list(.path)
         )) { context in
             let along = context.value(for: "along")?.value as? Path
-            let width = context.value(for: "wrapwidth")?.doubleValue
+            let width = context.value(for: "wrapwidth")?.optionalValue?.doubleValue
             return .mesh(Geometry(type: .text(TextPath(
                 text: context.textValues,
                 along: along,
@@ -666,6 +666,8 @@ extension Symbols {
     ])
 
     static let functions: Symbols = [
+        // Empty tuple
+        "none": .constant(.void),
         // Preview
         "preview": .getter(.boolean) { context in
             .boolean(context.preview)
@@ -805,13 +807,12 @@ extension Symbols {
                     .map { .string($0) }
             )
         },
-        "join": .function(.tuple([.list(.any), .string]), .string) { value, _ in
-            guard case let .tuple(args) = value, args.count == 2,
-                  case let .string(separator) = args[1]
-            else {
+        "join": .function(.tuple([.list(.any), .optional(.string)]), .string) { value, _ in
+            guard case let .tuple(args) = value, let items = args.first else {
                 throw RuntimeErrorType.custom("Invalid arguments to join function")
             }
-            let strings = try args[0].values.map { try $0.displayValue.stringValue }
+            let separator = args.dropFirst().first?.stringValue ?? ""
+            let strings = try items.values.map { try $0.displayValue.stringValue }
             return .string(strings.joined(separator: separator))
         },
         "trim": .function(.string, .string) { value, _ in
@@ -873,9 +874,9 @@ extension Symbols {
     ]
 
     static let smoothing: Symbols = [
-        "smoothing": .property(.finite(.halfturns), { parameter, context in
+        "smoothing": .property(.optional(.finite(.halfturns)), { parameter, context in
             // TODO: find a better way to represent null/auto
-            let angle = try Swift.min(.pi, parameter.angleValue)
+            let angle = try parameter.optionalValue.map { try Swift.min(.pi, $0.angleValue) } ?? .zero
             context.state.smoothing = angle < .zero ? nil : angle
         }, { context in
             .halfturns(context.state.smoothing.map(\.halfturns) ?? -1)
@@ -886,11 +887,10 @@ extension Symbols {
         "miterLimit": .property(
             .optional(.constrained(.number, .nonNegative(subject: "Miter limit"))),
             { parameter, context in
-                context.state.miterLimit = parameter.type == .void ?
-                    nil : MiterLimit.ratio(parameter.doubleValue)
+                context.state.miterLimit = parameter.optionalValue.map { .ratio($0.doubleValue) }
             },
             { context in
-                context.state.miterLimit.map { .number($0.ratio) } ?? .void
+                .optional(context.state.miterLimit.map { .number($0.ratio) })
             }
         ),
     ]

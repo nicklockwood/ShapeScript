@@ -236,10 +236,10 @@ for n in 1 to 5 {
 }
 ```
 
-As with `color`, once a texture has been set it will be applied to all subsequent shapes defined in the same [scope](scope.md). To clear the current texture you can set it to an empty string:
+As with `color`, once a texture has been set it will be applied to all subsequent shapes defined in the same [scope](scope.md). Use `texture none` to clear the current texture:
 
 ```swift
-texture ""
+texture none
 ```
 
 **Note:** a given shape can only have either a color or texture, but not both. Setting the texture will clear the color and vice-versa.

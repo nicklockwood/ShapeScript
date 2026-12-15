@@ -53,6 +53,8 @@ final class StandardLibraryTests: XCTestCase {
     func testWrapModeEnumWorksInMaterialBlocks() throws {
         let program = try parse("""
         print textureWrap.cases
+        wrapmode ()
+        print material.wrapmode.name
         wrapmode "tube"
         print material.wrapmode.name
         define finish material {
@@ -64,7 +66,7 @@ final class StandardLibraryTests: XCTestCase {
         let delegate = TestDelegate()
         let context = EvaluationContext(source: program.source, delegate: delegate)
         try program.evaluate(in: context)
-        XCTAssertEqual(delegate.log, ["default", "shrink", "tube", "box", "none", "tube", "box"])
+        XCTAssertEqual(delegate.log, ["default", "shrink", "tube", "box", "none", "none", "tube", "box"])
         let sphere = try XCTUnwrap(context.state.children.first?.value as? Geometry)
         XCTAssertEqual(sphere.wrapMode, .box)
         XCTAssertEqual(sphere.mesh(), Mesh.sphere(wrapMode: .box))
@@ -520,6 +522,23 @@ final class StandardLibraryTests: XCTestCase {
         XCTAssertEqual(delegate.log, ["", ""])
     }
 
+    func testClearTextureAndNormals() throws {
+        let scene = try evaluate(parse("""
+        texture checkerboard
+        normals checkerboard
+        cube { texture none }
+        sphere { normals none }
+        cone {
+            texture ""
+            normals ""
+        }
+        cylinder
+        """), delegate: nil)
+
+        XCTAssertEqual(scene.children.map(\.material.texture), [nil, .checkerboard, nil, .checkerboard])
+        XCTAssertEqual(scene.children.map(\.material.normals), [.checkerboard, nil, nil, .checkerboard])
+    }
+
     // MARK: Detail
 
     func testDetailInRoot() throws {
@@ -611,15 +630,23 @@ final class StandardLibraryTests: XCTestCase {
         XCTAssertNoThrow(try program.evaluate(in: context))
     }
 
-    func testTextWrapWidthTreatsInfinityAsOmitted() throws {
+    func testTextWrapWidthTreatsNoneAndInfinityAsOmitted() throws {
         let scene = try evaluate(parse("""
         text "Hello, World!"
+        text {
+            wrapwidth none
+            "Hello, World!"
+        }
         text {
             wrapwidth infinity
             "Hello, World!"
         }
         text {
             wrapwidth 3
+            "Hello, World!"
+        }
+        text {
+            wrapwidth 0
             "Hello, World!"
         }
         """), delegate: nil)
@@ -629,8 +656,8 @@ final class StandardLibraryTests: XCTestCase {
             return path
         }
         let unwrapped = try XCTUnwrap(paths.first)
-        XCTAssertEqual(paths.map(\.wrapWidth), [nil, nil, 3])
-        XCTAssertEqual(Array(paths.prefix(2)), [unwrapped, unwrapped])
+        XCTAssertEqual(paths.map(\.wrapWidth), [nil, nil, nil, 3, 0])
+        XCTAssertEqual(Array(paths.prefix(3)), [unwrapped, unwrapped, unwrapped])
     }
 
     func testDetailInBlock() throws {
@@ -695,6 +722,22 @@ final class StandardLibraryTests: XCTestCase {
         let program = try parse("cube { smoothing 0 }")
         let context = EvaluationContext(source: program.source, delegate: nil)
         XCTAssertNoThrow(try program.evaluate(in: context))
+    }
+
+    func testSmoothingNoneMatchesZero() throws {
+        let scene = try evaluate(parse("""
+        smoothing 0.5
+        sphere { smoothing none }
+        sphere { smoothing 0 }
+        sphere
+        """), delegate: nil)
+
+        XCTAssertEqual(scene.children.map(\.smoothing), [.zero, .zero, .halfPi])
+        let flat = try XCTUnwrap(scene.children.first?.mesh())
+        let zero = try XCTUnwrap(scene.children.dropFirst().first?.mesh())
+        let inherited = try XCTUnwrap(scene.children.last?.mesh())
+        XCTAssertEqual(flat, zero)
+        XCTAssertNotEqual(flat, inherited)
     }
 
     func testSmoothingInPathShape() throws {
@@ -1266,11 +1309,22 @@ final class StandardLibraryTests: XCTestCase {
         let program = try parse("""
         define foo "hello" "world"
         print join foo ", "
+        print join(foo)
+        print join foo
+        print join foo none
+        print join foo ""
+        define nested (1 2) "suffix"
+        print join(nested)
+        print join nested "|"
         """)
         let delegate = TestDelegate()
         let context = EvaluationContext(source: program.source, delegate: delegate)
         XCTAssertNoThrow(try program.evaluate(in: context))
-        XCTAssertEqual(delegate.log, ["hello, world"])
+        XCTAssertEqual(delegate.log, [
+            "hello, world",
+            "helloworld", "helloworld", "helloworld", "helloworld",
+            "1 2suffix", "1 2|suffix",
+        ])
     }
 
     func testTrim() throws {

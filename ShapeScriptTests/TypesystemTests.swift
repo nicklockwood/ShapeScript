@@ -121,6 +121,29 @@ final class TypesystemTests: XCTestCase {
 
     // MARK: Value helpers
 
+    func testOptionalValueBridge() {
+        XCTAssertEqual(Value.optional(nil), .void)
+        XCTAssertNil(Value.void.optionalValue)
+        XCTAssertNil(Value.pretransformed(.void).optionalValue)
+        XCTAssertEqual(Value.optional(.number(0)).optionalValue, .number(0))
+        XCTAssertEqual(Value.list([]).optionalValue, .list([]))
+    }
+
+    func testScriptLookupPreservesExplicitNoneInObjectMembers() throws {
+        let program = try parse("""
+        define unset none
+        define settings object { width none }
+        """)
+        let context = EvaluationContext(source: program.source, delegate: nil)
+        try program.evaluate(in: context)
+        XCTAssertNil(context.value(for: "unset")?.optionalValue)
+        XCTAssertEqual(context.value(for: "unset"), .void)
+        XCTAssertEqual(
+            context.value(for: "settings")?.unwrapped(recursive: true),
+            .object(["width": .void])
+        )
+    }
+
     func testUnpretransformedPreservesTupleStructure() {
         let value = Value.tuple([.pretransformed(1), .pretransformed(2)])
         XCTAssertEqual(value.unpretransformed(), .tuple([1, 2]))
@@ -1512,17 +1535,23 @@ final class TypesystemTests: XCTestCase {
         ])
     }
 
-    func testCastObjectToPathPreservesExistingPointColorsWhenColorIsOmitted() throws {
-        let type = ValueType.path
-        let value = Value.object([
-            "points": .tuple([
-                .point(PathPoint(0, 0, color: .red)),
-                .point(PathPoint(1, 0, color: .green)),
-                .point(PathPoint(1, 1)),
-            ]),
+    func testCastObjectToPathPreservesExistingPointColorsWhenColorIsUnset() throws {
+        let points = Value.tuple([
+            .point(PathPoint(0, 0, color: .red)),
+            .point(PathPoint(1, 0, color: .green)),
+            .point(PathPoint(1, 1)),
         ])
-        let path = try XCTUnwrap(value.as(type)?.value as? Path)
-        XCTAssertEqual(path.points.map(\.color), [.red, .green, nil])
+        for color in [nil, Value.void] {
+            var fields = ["points": points]
+            fields["color"] = color
+            let path = try XCTUnwrap(Value.object(fields).as(.path)?.value as? Path)
+            XCTAssertEqual(path.points.map(\.color), [.red, .green, nil])
+        }
+    }
+
+    func testCastObjectToPointAllowsUnsetColorAndDetail() {
+        let value = Value.object(["x": 2, "color": .void, "detail": .void])
+        XCTAssertEqual(value.as(.point), .point(PathPoint(2, 0)))
     }
 
     func testCastObjectToPathAppliesOptionalColorToAllPoints() throws {

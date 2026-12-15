@@ -3191,13 +3191,13 @@ final class InterpreterTests: XCTestCase {
     func testMiterLimitGetterDistinguishesUnsetFromInfinity() throws {
         let delegate = TestDelegate()
         let program = """
-        assert miterLimit = ()
+        assert miterLimit = none
         miterLimit 1
         print miterLimit
         miterLimit infinity
         print miterLimit
         miterLimit ()
-        assert miterLimit = ()
+        assert miterLimit = none
         """
         XCTAssertNoThrow(try evaluate(parse(program), delegate: delegate))
         XCTAssertEqual(delegate.log, [1, Double.infinity])

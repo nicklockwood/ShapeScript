@@ -663,6 +663,8 @@ extension Value {
             return .string(entry.logDescription)
         case let (.objectEntry(entry), type):
             return try entry.tuple.as(type, in: context)
+        case (.void, .texture):
+            return .texture(nil)
         case let (.tuple(values), .texture) where values.contains { $0.type == .string }:
             fallthrough
         case (.string, .texture):

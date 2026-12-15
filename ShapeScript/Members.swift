@@ -240,7 +240,7 @@ private extension MemberProperties {
         },
         "color": .init(.optional(.color)) { value, _ in
             guard case let .path(path) = value else { return nil }
-            return path.uniformVertexColor.map { .color($0) } ?? .void
+            return .optional(path.uniformVertexColor.map { .color($0) })
         },
     ]
 
@@ -286,11 +286,11 @@ private extension MemberProperties {
         },
         "orientation": .init(.optional(.rotation)) { value, _ in
             guard case let .point(point, _) = value else { return nil }
-            return point.orientation.map { .rotation($0) } ?? .void
+            return .optional(point.orientation.map { .rotation($0) })
         },
         "color": .init(.optional(.color)) { value, _ in
             guard case let .point(point, _) = value else { return nil }
-            return point.color.map { .color($0) } ?? .void
+            return .optional(point.color.map { .color($0) })
         },
         "isCurved": .init(.boolean) { value, _ in
             guard case let .point(point, _) = value else { return nil }
@@ -298,7 +298,7 @@ private extension MemberProperties {
         },
         "detail": .init(.optional(.number)) { value, _ in
             guard case let .point(_, detail) = value else { return nil }
-            return detail.map { .number(Double($0)) } ?? .void
+            return .optional(detail.map { .number(Double($0)) })
         },
     ]
 
@@ -364,19 +364,19 @@ private extension MemberProperties {
         },
         "font": .init(.optional(.font)) { value, _ in
             guard case let .text(text) = value else { return nil }
-            return text.font.map { .font($0) } ?? .void
+            return .optional(text.font.map { .font($0) })
         },
         "color": .init(.optional(.color)) { value, _ in
             guard case let .text(text) = value else { return nil }
-            return text.color.map { .color($0) } ?? .void
+            return .optional(text.color.map { .color($0) })
         },
         "linespacing": .init(.optional(.number)) { value, _ in
             guard case let .text(text) = value else { return nil }
-            return text.linespacing.map { .number($0) } ?? .void
+            return .optional(text.linespacing.map { .number($0) })
         },
         "letterspacing": .init(.optional(.number)) { value, _ in
             guard case let .text(text) = value else { return nil }
-            return text.letterspacing.map { .number($0) } ?? .void
+            return .optional(text.letterspacing.map { .number($0) })
         },
     ]
 }
@@ -601,7 +601,7 @@ private extension MemberwiseConstructor {
     static let path = MemberwiseConstructor { values in
         let points = values["points"]?.tupleValue as? [PathPoint] ?? []
         let path = Path(points)
-        return .path(values["color"].map { path.withColor($0.colorValue) } ?? path)
+        return .path(values["color"]?.optionalValue.map { path.withColor($0.colorValue) } ?? path)
     }
 
     static let point = MemberwiseConstructor { values in
@@ -609,11 +609,11 @@ private extension MemberwiseConstructor {
         position.x = values["x"]?.doubleValue ?? position.x
         position.y = values["y"]?.doubleValue ?? position.y
         position.z = values["z"]?.doubleValue ?? position.z
-        let color = values["color"]?.colorValue
+        let color = values["color"]?.optionalValue?.colorValue
         let point = values["isCurved"]?.boolValue == true
             ? PathPoint.curve(position, color: color)
             : PathPoint.point(position, color: color)
-        let detail = values["detail"].flatMap { $0 == .void ? nil : max(0, $0.intValue) }
+        let detail = values["detail"]?.optionalValue.map { max(0, $0.intValue) }
         return .point(point, detail: detail)
     }
 

@@ -2487,6 +2487,13 @@ extension Expression {
                         }
                     })
                 }
+                // A single collection can be an argument in its own right when the rest are optional.
+                if values.count == 1, case let .tuple(types) = type, types.count > 1,
+                   types.dropFirst().allSatisfy(\.isOptional),
+                   let argument = try RuntimeError.wrap(values[0].value.as(types[0], in: context), at: range)
+                {
+                    return .tuple([argument])
+                }
                 value = .tuple(values.map(\.value))
             } else {
                 value = try evaluate(in: context)

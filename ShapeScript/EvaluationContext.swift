@@ -351,7 +351,7 @@ extension EvaluationContext {
         allSymbols.filter { $1.isCommand }.keys + Keyword.allCases.map(\.rawValue)
     }
 
-    /// Return the value of the specified symbol in the current context
+    /// Return a symbol's script value, including an explicit `none`.
     func value(for name: String) -> Value? {
         if options[name] != nil {
             return localOptionValues[name]

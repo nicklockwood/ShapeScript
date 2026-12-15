@@ -288,6 +288,58 @@ final class EnumTests: XCTestCase {
         XCTAssertEqual(delegate.log, ["matte"])
     }
 
+    func testEmptyTupleSelectsTheNoneCaseInAnEnumOption() throws {
+        let delegate = TestDelegate()
+        _ = try evaluate(parse("""
+        define finish enum {
+            matte 1
+            none 0
+        }
+        define empty none
+        print (empty = ()) (empty = finish.none)
+        define panel {
+            option surface finish.matte
+            print surface.name surface.value
+        }
+        panel { surface none }
+        panel { surface () }
+        panel { surface empty }
+        switch finish.none {
+            case matte print "matte"
+            case none print "matched none"
+        }
+        """), delegate: delegate)
+        XCTAssertEqual(delegate.log, [true, false, "none", 0, "none", 0, "none", 0, "matched none"])
+    }
+
+    func testOptionalEnumPreservesTheEmptyTuple() throws {
+        let finish = Enum.named("finish", ["matte", "none"])
+        let none = try XCTUnwrap(finish.member("none")?.value)
+        let optionalType = ValueType.optional(finish.caseType)
+        XCTAssertEqual(Value.void.as(optionalType), .void)
+        XCTAssertEqual(none.as(optionalType), none)
+        XCTAssertNil(Value.void.as(Enum.named("surface", ["matte"]).caseType))
+    }
+
+    func testEmptyTupleCastDetectsNameAndRawValueCollisions() throws {
+        let program = try parse("""
+        define finish enum {
+            matte ()
+            none ()
+        }
+        define panel {
+            option surface finish.matte
+        }
+        panel { surface finish.none }
+        panel { surface none }
+        """)
+        XCTAssertThrowsError(try evaluate(program, delegate: nil)) { error in
+            let error = error as? RuntimeError
+            XCTAssertEqual(error?.message, "'()' matches multiple cases in enum 'finish'")
+            XCTAssertEqual(error?.hint, "Use one of 'finish.matte', 'finish.none'.")
+        }
+    }
+
     func testCaseResolutionHonorsLexicalShadowingAndNominalTypes() throws {
         let delegate = TestDelegate()
         _ = try evaluate(parse("""

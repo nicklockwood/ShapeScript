@@ -168,7 +168,7 @@ extrude {
 
 ![Limited miter](../images/limited-miter.png)
 
-Use `miterLimit infinity` to clear the miter limit again.
+Use `miterLimit none` or `miterLimit infinity` to clear the miter limit again.
 
 `miterLimit` applies along a jointed path, so it has no effect on a simple straight extrusion along the Z axis or an ordinary lathe. You can set it inside an `extrude` block, as above, or set it at the root level and inherit it into later extrusions. The British spelling `mitreLimit` is also accepted.
 

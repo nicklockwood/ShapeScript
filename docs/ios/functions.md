@@ -282,11 +282,11 @@ define greeting join words ", "
 print greeting // prints "Hello, World!"
 ```
 
-If you don't want a delimiter, just pass an empty string as the second argument to join:
+Omit the second argument, or pass `""` or `none` to join the strings without a separator:
 
 ```swift
 define words "Hello" "World!"
-define greeting join(words "")
+define greeting join words
 print greeting // prints "HelloWorld!"
 ```
 

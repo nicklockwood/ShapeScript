@@ -188,6 +188,22 @@ extension Value {
         }
     }
 
+    static func optional(_ value: Value?) -> Value {
+        value ?? .void
+    }
+
+    /// Bridges void / empty tuple to Swift Optional.
+    var optionalValue: Value? {
+        switch self {
+        case .void:
+            nil
+        case let .pretransformed(value):
+            value.optionalValue == nil ? nil : self
+        default:
+            self
+        }
+    }
+
     var isFinite: Bool {
         switch self {
         case let .color(color):

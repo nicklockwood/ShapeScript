@@ -76,7 +76,7 @@ struct Enum: Hashable, Sendable {
         members?[name].map { EnumCase(enumeration: self, member: .init(name: name, value: $0)) }
     }
 
-    /// Resolves a case name or raw value in this enum.
+    /// Resolves a case name or raw value. An empty tuple matches the name `none`.
     func cast(_ value: Value, in context: EvaluationContext?) throws -> Value? {
         guard let members else {
             if case let .enumeration(enumeration)? = context?.symbol(for: identity.name)?.getter,
@@ -87,7 +87,11 @@ struct Enum: Hashable, Sendable {
             return nil
         }
         let value = value.unpretransformed()
-        let name: String? = if case let .string(name) = value { name } else { nil }
+        let name: String? = switch value {
+        case .void: "none"
+        case let .string(name): name
+        default: nil
+        }
         let rawValue: Value? = if value.type == valueType {
             value
         } else if valueType == .string {
@@ -100,8 +104,9 @@ struct Enum: Hashable, Sendable {
         let matches = names.filter { $0 == name || (rawValue != nil && members[$0] == rawValue) }
         if matches.count > 1 {
             let choices = matches.map { "'\(identity.name).\($0)'" }.joined(separator: ", ")
+            let input = value == .void ? "()" : value.stringValue
             throw RuntimeErrorType.custom(
-                "'\(value.stringValue)' matches multiple cases in enum '\(identity.name)'",
+                "'\(input)' matches multiple cases in enum '\(identity.name)'",
                 hint: "Use one of \(choices)."
             )
         }
