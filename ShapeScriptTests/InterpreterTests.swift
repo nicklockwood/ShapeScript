@@ -1244,10 +1244,10 @@ final class InterpreterTests: XCTestCase {
     func testCommonOptionSynonymAlternatives() {
         let source = "align"
         let error = RuntimeError(
-            .unknownSymbol("align", options: ["axisAligned"]),
+            .unknownSymbol("align", options: ["axisAligned", "alignment"]),
             at: source.startIndex ..< source.endIndex
         )
-        XCTAssertEqual(error.suggestion, "axisAligned")
+        XCTAssertEqual(error.suggestion, "alignment")
     }
 
     func testCommonCamelCaseSynonymAlternatives() {
@@ -2842,6 +2842,35 @@ final class InterpreterTests: XCTestCase {
         let scene = try evaluate(parse(program), delegate: nil)
         XCTAssertEqual(scene.children.first?.type, .extrude([], .default))
         XCTAssertEqual(scene.children.first?.children.map(\.type), [.square])
+    }
+
+    func testExtrusionAlignmentUsesEnumAndSupportsAxisAligned() throws {
+        let cases: [(String, Path.Alignment)] = [
+            ("", .default),
+            ("alignment default", .default),
+            ("alignment axis", .axis),
+            ("alignment pathAlignment.tangent", .tangent),
+            ("axisAligned true", .axis),
+            ("axisAligned false", .tangent),
+            ("axisAligned true\nalignment default", .default),
+        ]
+        for (setting, expected) in cases {
+            let scene = try evaluate(parse("""
+            extrude {
+                square
+                along path {
+                    point 0 0 0
+                    point 0 0 2
+                    point 1 1 2
+                }
+                \(setting)
+            }
+            """), delegate: nil)
+            guard case let .extrude(_, options) = scene.children.first?.type else {
+                return XCTFail("Expected extrude geometry")
+            }
+            XCTAssertEqual(options.align, expected, setting)
+        }
     }
 
     func testInvokeLatheWithAlongPath() throws {

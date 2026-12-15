@@ -235,6 +235,10 @@ extension Path.WindingRule: ScriptEnum {
     static let mapping = NativeEnum<Self>("windingRule")
 }
 
+extension Path.Alignment: ScriptEnum {
+    static let mapping = NativeEnum<Self>("pathAlignment")
+}
+
 extension TextAlignment.Horizontal: ScriptEnum {
     static let mapping = NativeEnum<Self>("horizontalAlignment")
 }

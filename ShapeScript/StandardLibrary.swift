@@ -226,6 +226,7 @@ extension Symbols {
             "along": .list(.path),
             "twist": .finite(.halfturns),
             "taper": .size,
+            "alignment": Path.Alignment.scriptType,
             "axisAligned": .boolean,
         ], .path, .list(.mesh))) { context in
             let twist = try context.value(for: "twist")?.angleValue ?? .zero
@@ -234,9 +235,8 @@ extension Symbols {
                 throw RuntimeErrorType.custom("Extrusion taper must use finite, nonnegative scale factors")
             }
             let taper = Vector(size.x, size.y, 1)
-            let align: Path.Alignment = context.value(for: "axisAligned").map {
-                $0.boolValue ? .axis : .tangent
-            } ?? .default
+            let align = Path.Alignment(scriptCase: context.value(for: "alignment")) ??
+                context.value(for: "axisAligned").map { $0.boolValue ? .axis : .tangent } ?? .default
             let along = context.value(for: "along")?.tupleValue as? [Path]
             if along == nil, twist == .zero, taper == .one {
                 // Fast path - can reuse meshes (good for text)
@@ -946,6 +946,7 @@ extension Symbols {
         TextDirection.scriptEnum,
         Mesh.WrapMode.scriptEnum,
         Path.WindingRule.scriptEnum,
+        Path.Alignment.scriptEnum,
     ].map { ($0.identity.name, SymbolPair(getter: .enumeration($0))) })
 
     static let global: Symbols = _merge(functions, colors, textures, meshes, paths, points, enumerations)
