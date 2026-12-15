@@ -601,8 +601,9 @@ final class DocumentViewController: UIViewController, DocumentViewControllerProt
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
+        let bannerBottom = warningView.map { $0.frame.maxY + 12 } ?? 0
         errorTextView.textContainerInset = UIEdgeInsets(
-            top: view.safeAreaInsets.top + 60,
+            top: max(view.safeAreaInsets.top + 60, bannerBottom),
             left: max(view.safeAreaInsets.left + 15, 20),
             bottom: view.safeAreaInsets.bottom + 20,
             right: max(view.safeAreaInsets.right + 15, 20)

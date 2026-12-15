@@ -295,7 +295,10 @@ final class DocumentURLChangeTests: XCTestCase {
         XCTAssertNil(viewController.warningPresentation)
         XCTAssertNil(viewController.onNextWarning)
         viewController.setError(nil, message: nil)
-        XCTAssertEqual(viewController.warningPresentation?.message, warnings[1])
+        XCTAssertNil(viewController.warningPresentation)
+        document.scene = Scene(background: .color(.clear), children: [], cache: nil, warnings: ["New warning"])
+        viewController.checkDocumentWarnings()
+        XCTAssertEqual(viewController.warningPresentation?.message, "New warning")
         viewController.onDismissWarnings?()
         viewController.checkDocumentWarnings()
         XCTAssertNil(viewController.warningPresentation)
@@ -325,9 +328,10 @@ final class DocumentURLChangeTests: XCTestCase {
         XCTAssertNil(document.warningQueue.current)
     }
 
-    func testErrorsTemporarilyHideWarningsWithoutChangingTheCycle() {
+    func testErrorsClearDiagnosticsUntilAReplacementSceneSucceeds() {
         let (document, viewController) = queuedWarningDocument()
-        viewController.checkDocumentWarnings(["First", "Second"])
+        document.scene = Scene(background: .color(.clear), children: [], cache: nil, warnings: ["First", "Second"])
+        viewController.checkDocumentWarnings()
         viewController.onNextWarning?()
         let oldNext = viewController.onNextWarning
         let oldDismiss = viewController.onDismissWarnings
@@ -338,7 +342,7 @@ final class DocumentURLChangeTests: XCTestCase {
         XCTAssertNil(viewController.onDismissWarnings)
         oldNext?()
         oldDismiss?()
-        XCTAssertEqual(document.warningQueue.current?.message, "Second")
+        XCTAssertNil(document.warningQueue.current)
         viewController.checkDocumentWarnings(["First", "Second", "New"])
         XCTAssertNil(viewController.warningPresentation)
         XCTAssertEqual(viewController.warningMessages.count, 2)
@@ -346,10 +350,16 @@ final class DocumentURLChangeTests: XCTestCase {
         // The error overlay may outlive the document's error while a reload is in progress.
         viewController.checkDocumentWarnings(["First", "Second", "New"])
         XCTAssertNil(viewController.warningPresentation)
+        // The previous scene is still present while the replacement script loads.
+        document.loadingProgress = LoadingProgress { _ in }
         viewController.setError(nil, message: nil)
-        XCTAssertEqual(viewController.warningMessages.last, "2/3 Second")
-        viewController.onNextWarning?()
-        XCTAssertEqual(viewController.warningMessages.last, "3/3 New")
+        viewController.checkDocumentWarnings()
+        XCTAssertNil(viewController.warningPresentation)
+        let scene = Scene(background: .color(.clear), children: [], cache: nil, warnings: ["New"])
+        document.scene = scene
+        document.loadingProgress?.setStatus(.success(scene))
+        viewController.checkDocumentWarnings()
+        XCTAssertEqual(viewController.warningPresentation?.text, "New")
     }
 
     func testErrorsDoNotRestoreDismissedWarnings() {
@@ -362,6 +372,60 @@ final class DocumentURLChangeTests: XCTestCase {
         XCTAssertNil(viewController.warningPresentation)
         XCTAssertNil(document.warningQueue.current)
         XCTAssertEqual(viewController.warningMessages.count, 1)
+    }
+
+    @available(macOS 13.0, iOS 16.0, *)
+    func testVersionWarningAppearsWhenFirstLoadFails() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("model.shape")
+        let data = Data("cube {".utf8)
+        try data.write(to: url)
+        let (document, viewController) = queuedWarningDocument()
+        document.documentFileURL = url
+        try document.load(data, fileURL: url)
+        document.formatVersion = "99.0.0"
+        XCTAssertNil(viewController.warningPresentation)
+
+        document.didUpdateSource()
+        for _ in 0 ..< 200 {
+            if viewController.errorMessage != nil { break }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertNotNil(viewController.errorMessage)
+        XCTAssertTrue(try XCTUnwrap(viewController.warningPresentation).text.contains("newer version"))
+        XCTAssertEqual(document.warningQueue.current?.total, 1)
+    }
+
+    func testDismissingVersionWarningDuringErrorPreservesFileVersion() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("model.shape")
+        try Data().write(to: url)
+        let (document, viewController) = queuedWarningDocument()
+        document.documentFileURL = url
+        document.formatVersion = "99.0.0"
+        let warnings = ["First warning", "Second warning"]
+        viewController.checkDocumentWarnings(warnings)
+        viewController.onNextWarning?()
+        viewController.onNextWarning?()
+        XCTAssertEqual(viewController.warningPresentation?.message, warnings[1])
+
+        viewController.setError(nil, message: NSAttributedString(string: "Error"))
+        let presentation = try XCTUnwrap(viewController.warningPresentation)
+        XCTAssertTrue(presentation.text.contains("newer version"))
+        XCTAssertEqual(presentation.total, 1)
+        XCTAssertEqual(document.warningQueue.current, presentation)
+        viewController.onDismissWarnings?()
+        viewController.checkDocumentWarnings(warnings)
+        XCTAssertNil(viewController.warningPresentation)
+        XCTAssertEqual(document.formatVersion, "99.0.0")
+
+        viewController.setError(nil, message: nil)
+        XCTAssertNil(viewController.warningPresentation)
+        XCTAssertNil(document.warningQueue.current)
     }
 
     func testReloadUpdatesWarningQueueWithoutRestartingIt() {
@@ -846,6 +910,31 @@ final class DocumentURLChangeTests: XCTestCase {
         XCTAssertEqual(label.string, "2/2 Second warning")
         XCTAssertGreaterThan(label.frame.width, 50)
         viewController.hideWarning()
+    }
+
+    func testNativeVersionWarningIsAboveErrorOverlay() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let url = directory.appendingPathComponent("model.shape")
+        try Data().write(to: url)
+        let document = Document()
+        document.fileURL = url
+        document.formatVersion = "99.0.0"
+        let viewController = DocumentViewController()
+        viewController.document = document
+        viewController.view.frame = CGRect(x: 0, y: 0, width: 420, height: 480)
+        viewController.setError(nil, message: NSAttributedString(string: "Unknown symbol"))
+        viewController.view.layoutSubtreeIfNeeded()
+
+        let banner = try XCTUnwrap(viewController.view.subviews.last as? NSVisualEffectView)
+        let scrollView = try XCTUnwrap(viewController.errorTextView.enclosingScrollView)
+        XCTAssertFalse(scrollView.isHidden)
+        XCTAssertTrue(scrollView.frame.intersects(banner.frame))
+        XCTAssertGreaterThanOrEqual(
+            viewController.errorTextView.textContainerInset.height,
+            viewController.view.bounds.maxY - banner.frame.minY
+        )
     }
 
     func testNativeWarningButtonsAdvanceAndDismissSeparately() async throws {

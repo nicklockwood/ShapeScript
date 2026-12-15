@@ -220,6 +220,7 @@ extension DocumentProtocol {
                 error = nil
                 loadingProgress?.displayedMissingFilePath = nil
                 self.scene = scene.with(zUp: zUp)
+                viewController?.setError(nil, message: nil)
                 viewController?.checkDocumentWarnings()
                 viewController?.renderProgress = 1
                 // Flush progress animation before indicator is hidden

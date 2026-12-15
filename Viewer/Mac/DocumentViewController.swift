@@ -168,8 +168,6 @@ final class DocumentViewController: NSViewController, DocumentViewControllerProt
                 errorScrollView.isHidden = true
                 return
             }
-            // Leave room for the loading indicator while the previous error remains visible.
-            errorTextView.textContainerInset = CGSize(width: 20, height: 60)
             layoutErrorMessage()
             errorScrollView.isHidden = false
         }
@@ -372,6 +370,7 @@ final class DocumentViewController: NSViewController, DocumentViewControllerProt
         errorTextView.isEditable = false
         errorTextView.isRichText = false
         errorTextView.importsGraphics = false
+        errorTextView.textContainerInset = CGSize(width: 20, height: 70)
         errorTextView.textColor = .white
         errorTextView.backgroundColor = NSColor(
             calibratedRed: 0.863,
@@ -731,6 +730,15 @@ final class DocumentViewController: NSViewController, DocumentViewControllerProt
             document?.rerender()
         }
         sceneViewDidResize()
+    }
+
+    override func viewDidLayout() {
+        super.viewDidLayout()
+        let bannerBottom = warningView.map { view.bounds.maxY - $0.frame.minY + 12 } ?? 0
+        let inset = CGSize(width: 20, height: max(60, bannerBottom))
+        if errorTextView.textContainerInset != inset {
+            errorTextView.textContainerInset = inset
+        }
     }
 
     @objc private func sceneViewDidResize() {

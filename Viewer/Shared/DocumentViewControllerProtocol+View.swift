@@ -53,17 +53,14 @@ extension DocumentViewControllerProtocol {
         } else {
             versionWarning = nil
         }
-        document.warningQueue.update(warnings ?? document.scene?.warnings ?? [], versionWarning: versionWarning)
+        let sceneWarnings = document.loadingProgress?.didSucceed == false ? [] : document.scene?.warnings ?? []
+        let diagnostics = document.error == nil && errorMessage == nil ? warnings ?? sceneWarnings : []
+        document.warningQueue.update(diagnostics, versionWarning: versionWarning)
         presentQueuedWarning()
     }
 
     private func presentQueuedWarning() {
         guard let document else {
-            return
-        }
-        guard document.error == nil, errorMessage == nil else {
-            warningPresentation = nil
-            hideWarning()
             return
         }
         let presentation = document.warningQueue.current
@@ -93,19 +90,19 @@ extension DocumentViewControllerProtocol {
         }
         showWarning(message, onNext: { [weak self, weak document] in
             guard let self, let document, self.document === document,
-                  document.error == nil, errorMessage == nil,
+                  warningPresentation == presentation,
                   document.warningQueue.advance(presentation.id)
             else { return }
             warningPresentation = nil
             presentQueuedWarning()
         }, onDismissAll: { [weak self, weak document] in
             guard let self, let document, self.document === document,
-                  document.error == nil, errorMessage == nil
+                  warningPresentation == presentation
             else { return }
             let dismissesVersionWarning = document.warningQueue.hasVersionWarning
             guard document.warningQueue.dismissAll(presentation.id) else { return }
             warningPresentation = nil
-            if dismissesVersionWarning, !isQuickLook {
+            if dismissesVersionWarning, !isQuickLook, document.error == nil, errorMessage == nil {
                 document.markUpdatedWithCurrentVersion()
             }
         })
@@ -122,8 +119,7 @@ extension DocumentViewControllerProtocol {
         }
         errorMessage = message
         if error != nil || message != nil {
-            warningPresentation = nil
-            hideWarning()
+            checkDocumentWarnings([])
         } else {
             presentQueuedWarning()
         }
