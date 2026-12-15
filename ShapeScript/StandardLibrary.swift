@@ -224,6 +224,7 @@ extension Symbols {
         // builders
         "extrude": .block(.init(_merge(.builder, miterLimit), [
             "along": .list(.path),
+            "offset": .finite(.vector),
             "twist": .finite(.halfturns),
             "taper": .size,
             "alignment": Path.Alignment.scriptType,
@@ -238,6 +239,10 @@ extension Symbols {
             let align = Path.Alignment(scriptCase: context.value(for: "alignment")) ??
                 context.value(for: "axisAligned").map { $0.boolValue ? .axis : .tangent } ?? .default
             let along = context.value(for: "along")?.tupleValue as? [Path]
+            let offset = context.value(for: "offset")?.vectorValue ?? .zero
+            if along == nil {
+                context.state.transform.translate(by: offset)
+            }
             if along == nil, twist == .zero, taper == .one {
                 // Fast path - can reuse meshes (good for text)
                 return .mesh(Geometry(
@@ -253,8 +258,13 @@ extension Symbols {
                 // shapes follow a common path
                 // Sweeps require explicit profiles and cannot retain native CSG primitives.
                 return .mesh(Geometry(type: .extrude(paths, .init(
-                    along: along
-                        .map { $0.withDetail(context.state.detail, forTwist: taper == .one ? twist : abs(twist)) },
+                    along: along.map {
+                        $0.offsetGuide(
+                            by: offset,
+                            miterLimit: context.state.miterLimit ?? .infinity,
+                            isCancelled: context.isCancelled
+                        ).withDetail(context.state.detail, forTwist: taper == .one ? twist : abs(twist))
+                    },
                     twist: twist,
                     taper: taper == .one ? nil : taper,
                     align: align,
@@ -274,9 +284,11 @@ extension Symbols {
         },
         "lathe": .block(.init(_merge(.builder, miterLimit), [
             "along": .list(.path),
+            "offset": .finite(.vector),
             "sweep": .finite(.halfturns),
         ], .path, .list(.mesh))) { context in
             let along = (context.value(for: "along")?.tupleValue as? [Path]) ?? []
+            let offset = context.value(for: "offset")?.vectorValue ?? .zero
             let angle = try context.value(for: "sweep")?.angleValue ?? .twoPi
             let sweep = Swift.min(.twoPi, Swift.max(-.twoPi, angle))
             guard along.isEmpty || sweep == .twoPi else {
@@ -285,11 +297,20 @@ extension Symbols {
             let span = abs(sweep) / .twoPi
             let detail = context.state.detail
             let segments = span < 1 ? Int(ceil(span * Double(detail))) : detail
+            if along.isEmpty {
+                context.state.transform.translate(by: offset)
+            }
             return .mesh(Geometry(
                 type: .lathe(along.isEmpty ? context.rawPaths : context.paths, .init(
                     segments: segments,
                     sweep: sweep,
-                    along: along,
+                    along: along.map {
+                        $0.offsetGuide(
+                            by: offset,
+                            miterLimit: context.state.miterLimit ?? .infinity,
+                            isCancelled: context.isCancelled
+                        )
+                    },
                     miterLimit: along.isEmpty ? .infinity : context.state.miterLimit ?? .infinity
                 )),
                 in: context,
@@ -578,6 +599,7 @@ extension Symbols {
             .pathShape,
             .textStyle.merging([
                 "along": .path,
+                "offset": .finite(.vector),
                 "wrapwidth": .optional(.constrained(.number, .nonNegative(subject: "Wrap width"))),
                 "direction": TextDirection.scriptType,
                 "alignment": .tuple([
@@ -592,6 +614,7 @@ extension Symbols {
             return .mesh(Geometry(type: .text(TextPath(
                 text: context.textValues,
                 along: along,
+                offset: context.value(for: "offset")?.vectorValue ?? .zero,
                 wrapWidth: width == .infinity ? nil : width,
                 alignment: TextAlignment(context.value(for: "alignment")),
                 direction: TextDirection(scriptCase: context.value(for: "direction")) ?? .natural,

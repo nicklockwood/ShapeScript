@@ -2900,6 +2900,85 @@ final class InterpreterTests: XCTestCase {
         }
     }
 
+    func testExtrudeAndLatheOffsetTheirGuides() throws {
+        let scene = try evaluate(parse("""
+        define guide path {
+            point 0 0
+            point 5 0
+            point 5 5
+        }
+        extrude {
+            square
+            along guide
+            offset 2 1 3
+        }
+        lathe {
+            path {
+                point 0 0
+                point -0.25 0
+                point -0.25 1
+                point 0 1
+            }
+            along guide
+            offset 2 1 3
+        }
+        """), delegate: nil)
+        XCTAssertEqual(scene.children.count, 2)
+        let expected = [Vector(2, 1, 3), Vector(4, 1, 3), Vector(4, 5, 3)]
+        for shape in scene.children {
+            let guides: [Path]
+            switch shape.type {
+            case let .extrude(_, options): guides = options.along
+            case let .lathe(_, options): guides = options.along
+            default: return XCTFail("Expected extrusion or lathe")
+            }
+            let points = try XCTUnwrap(guides.first).points
+            XCTAssertEqual(points.count, expected.count)
+            for (point, position) in zip(points, expected) {
+                XCTAssertTrue(point.position.isApproximatelyEqual(to: position), "\(point.position) vs \(position)")
+            }
+        }
+        XCTAssertTrue(scene.build { false })
+        XCTAssertTrue(scene.children.allSatisfy { $0.mesh()?.isWatertight == true })
+    }
+
+    func testGuideOffsetJoinsSkewEdgesInThreeDimensions() {
+        let guide = Path([
+            .point(0, 0, 0),
+            .point(2, 0, 0),
+            .point(2, 2, 0),
+            .point(2, 2, 2),
+        ])
+        let offset = guide.offsetGuide(by: [0, 1, 0], miterLimit: .infinity, isCancelled: { false })
+        XCTAssertEqual(offset.points.map(\.position), [
+            [0, 1, 0], [1, 1, 0], [1, 2, 0], [2, 3, 0], [2, 3, 2],
+        ])
+    }
+
+    func testExtrudeAndLatheOffsetWithoutAGuideUsesLocalSpace() throws {
+        for (builder, profile) in [
+            ("extrude", "square"),
+            ("lathe", "square { position -0.5 }"),
+        ] {
+            func bounds(offset: String) throws -> Bounds {
+                let scene = try evaluate(parse("""
+                \(builder) {
+                    position 4 0 0
+                    size 2
+                    \(offset)
+                    \(profile)
+                }
+                """), delegate: nil)
+                return scene.geometry.exactBounds(with: .identity)
+            }
+            let original = try bounds(offset: "")
+            XCTAssertFalse(original.isEmpty, builder)
+            XCTAssertTrue(try bounds(offset: "offset 1 2 3").isApproximatelyEqual(
+                to: original.translated(by: [2, 4, 6])
+            ), builder)
+        }
+    }
+
     func testInvokeLatheWithAlongPath() throws {
         let program = """
         lathe {

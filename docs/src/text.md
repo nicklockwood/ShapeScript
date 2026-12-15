@@ -252,6 +252,8 @@ On an open path, glyphs whose centers fall past the end are clipped. On a closed
 
 Use `alignment center` to center the text along the path's length, or `alignment right` to place it at the end. For right-to-left text, `alignment leading` anchors it at the end of the path and `alignment trailing` anchors it at the start.
 
+Use `offset` to move the lettering relative to the path after alignment. The first component is the distance along the path, the second is the height above the baseline, and the third is the distance out of the path's plane. For example, `offset 2 0.1` moves the lettering two units along the path and lifts it 0.1 units above the baseline.
+
 ## Fonts
 
 To adjust the text font, you can use the `font` command. like `color` and other [material](materials.md) properties, `font` can be placed either inside the `text` block, or anywhere before it in the same scope:

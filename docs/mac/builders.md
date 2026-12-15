@@ -98,6 +98,8 @@ extrude {
 
 Axis alignment can make the shape look pinched at bends. Use `alignment tangent` to keep the cross-section perpendicular to the path as it turns. This keeps the thickness more consistent while the cross-section tilts. If alignment is not specified or is set to `default`, ShapeScript chooses the alignment mode automatically based on the `along` path shape.
 
+Use `offset` to shift the sweep relative to its `along` path. The first component moves the start along the path. The sweep follows the remaining part of an open path or a full circuit of a closed path. The second component moves the cross-section sideways and the third moves it out of the path's plane. For example, `offset 0 0.2` moves the cross-section 0.2 units to the left as it follows the path.
+
 To apply a twist along the length of an extruded shape, you can use the `twist` property:
 
 ```swift
@@ -263,6 +265,8 @@ lathe {
 ![Curved pawn](../images/curved-pawn.png)
 
 The profile's height is stretched to fit the full length of the `along` path. Cross-sections are generated at the profile points and at positions corresponding to points on the `along` path.
+
+The `offset` property uses the same components as [extrude](#extrude). The sideways and out-of-plane components shift the axis of revolution so each cross-section keeps its radius.
 
 For sharp bends in the `along` path, you can use `miterLimit` as described in the [extrusion section](#extrude).
 

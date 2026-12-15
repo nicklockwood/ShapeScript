@@ -68,6 +68,92 @@ extension Rotation {
     }
 }
 
+extension Path {
+    /// Moves a sweep guide by a distance along it, then sideways and out of its plane.
+    func offsetGuide(
+        by offset: Vector,
+        miterLimit: MiterLimit,
+        isCancelled: CancellationHandler
+    ) -> Path {
+        guard offset != .zero else { return self }
+        let guides = subpaths.map { path -> Path in
+            guard !isCancelled() else { return .empty }
+            let length = path.length
+            guard length > 0 else { return path.translated(by: offset) }
+            guard path.isClosed || offset.x < length else { return .empty }
+            let guide = offset.x == 0 ? path : path.interpolated(from: offset.x, isCancelled: isCancelled)
+            guard offset.y != 0 || offset.z != 0 else { return guide }
+
+            let normal = path.plane?.normal ?? .unitZ
+            let dominantComponent = normal.components.max { abs($0) < abs($1) } ?? 1
+            let upwardNormal = dominantComponent < 0 ? -normal : normal
+            if guide.isClosed, let plane = guide.plane {
+                let inset = plane.normal.dot(upwardNormal) < 0 ? -offset.y : offset.y
+                let adjusted = inset == 0 ? guide :
+                    guide.inset(by: inset, miterLimit: miterLimit, isCancelled: isCancelled)
+                return adjusted.translated(by: upwardNormal * offset.z)
+            }
+            return guide.offsetGuideEdges(
+                sideways: offset.y,
+                outOfPlane: offset.z,
+                normal: upwardNormal,
+                miterLimit: miterLimit,
+                isCancelled: isCancelled
+            )
+        }
+        return Path(subpaths: guides, windingRule: windingRule)
+    }
+
+    private func offsetGuideEdges(
+        sideways: Double,
+        outOfPlane: Double,
+        normal: Vector,
+        miterLimit: MiterLimit,
+        isCancelled: CancellationHandler
+    ) -> Path {
+        let points = points
+        guard points.count > 1 else { return self }
+        var edges = [(line: Line, displacement: Vector)]()
+        for (start, end) in zip(points, points.dropFirst()) {
+            let tangent = (end.position - start.position).normalized()
+            let side = normal.cross(tangent).normalized()
+            let up = side.isZero ? (Vector.unitY - tangent * tangent.y).normalized() : side
+            let displacement = up * sideways + tangent.cross(up) * outOfPlane
+            guard !isCancelled(), displacement.isFinite,
+                  let line = Line(origin: start.position + displacement, direction: tangent)
+            else { return .empty }
+            edges.append((line, displacement))
+        }
+
+        var shifted = [PathPoint]()
+        if !isClosed {
+            shifted.append(points[0].translated(by: edges[0].displacement))
+        }
+        for index in (isClosed ? 0 : 1) ..< edges.count {
+            guard !isCancelled() else { return .empty }
+            let point = points[index]
+            let incoming = edges[(index + edges.count - 1) % edges.count]
+            let outgoing = edges[index]
+            if (incoming.displacement - outgoing.displacement).isZero {
+                shifted.append(point.translated(by: outgoing.displacement))
+            } else if incoming.line.direction.angle(with: outgoing.line.direction) <= miterLimit.angle,
+                      let intersection = incoming.line.intersection(with: outgoing.line)
+            {
+                shifted.append(point.withPosition(intersection))
+            } else {
+                shifted.append(point.translated(by: incoming.displacement))
+                shifted.append(point.translated(by: outgoing.displacement))
+            }
+        }
+        if isClosed, let start = shifted.first {
+            shifted.append(start)
+        } else if let end = points.last, let edge = edges.last {
+            shifted.append(end.translated(by: edge.displacement))
+        }
+        return Path(shifted, windingRule: windingRule)
+    }
+}
+
 #if canImport(UIKit)
 import UIKit
 #elseif canImport(AppKit)
@@ -172,6 +258,7 @@ extension Path {
     static func text(
         _ text: [TextValue],
         along: Path? = nil,
+        offset: Vector = .zero,
         width: Double? = nil,
         alignment: TextAlignment = .init(),
         direction: TextDirection = .natural,
@@ -198,6 +285,7 @@ extension Path {
             attributedString,
             alignment: alignment,
             along: along,
+            offset: offset,
             width: width,
             detail: detail,
             isCancelled: isCancelled

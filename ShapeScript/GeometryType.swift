@@ -135,6 +135,7 @@ extension TextPath {
     init(
         text: [TextValue],
         along: Path?,
+        offset: Vector = .zero,
         wrapWidth: Double?,
         alignment: TextAlignment,
         direction: TextDirection = .natural,
@@ -147,7 +148,7 @@ extension TextPath {
             wrapWidth: wrapWidth,
             detail: detail,
             paths: Path.text(
-                text, along: along, width: wrapWidth, alignment: alignment, direction: direction,
+                text, along: along, offset: offset, width: wrapWidth, alignment: alignment, direction: direction,
                 detail: detail, isCancelled: isCancelled
             )
         )

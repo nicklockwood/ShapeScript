@@ -186,6 +186,27 @@ final class GeometryTests: XCTestCase {
 
     #if canImport(CoreText)
 
+    func testTextOffsetMovesGlyphsAlongAndAcrossTheGuide() throws {
+        for guide in ["", "along path { point 0\npoint 10 }"] {
+            func bounds(offset: String) throws -> Bounds {
+                let scene = try evaluate(parse("""
+                text {
+                    \(guide)
+                    \(offset)
+                    alignment center
+                    "Hello"
+                }
+                """), delegate: nil)
+                return scene.geometry.exactBounds(with: .identity)
+            }
+            let original = try bounds(offset: "")
+            XCTAssertFalse(original.isEmpty)
+            XCTAssertTrue(try bounds(offset: "offset 2 1 3").isApproximatelyEqual(
+                to: original.translated(by: [2, 1, 3])
+            ))
+        }
+    }
+
     func testLogicalTextAlignmentUsesNaturalAndExplicitDirection() throws {
         func paths(_ text: String, alignment: String, options: String = "") throws -> [Path] {
             let scene = try evaluate(parse("""
