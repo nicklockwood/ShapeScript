@@ -236,12 +236,12 @@ final class GeometryTests: XCTestCase {
         }
         text {
             along guide
-            offset 2 0.2 0.3
+            offset 1 0.2 0.3
             "HHH"
         }
         text {
             along guide
-            offset 2 0.2 0.3
+            offset 1 0.2 0.3
             text "H"
             text {
                 offset 0.25 0.1 0.2
@@ -275,10 +275,37 @@ final class GeometryTests: XCTestCase {
             }
             let original = try bounds(offset: "")
             XCTAssertFalse(original.isEmpty)
-            XCTAssertTrue(try bounds(offset: "offset 2 1 3").isApproximatelyEqual(
-                to: original.translated(by: [2, 1, 3])
+            XCTAssertTrue(try bounds(offset: "offset 0.25 1 3").isApproximatelyEqual(
+                to: original.translated(by: [0.25, 1, 3])
             ))
         }
+    }
+
+    func testTextOffsetClipsGlyphsByMidpointWithoutRescaling() throws {
+        let scene = try evaluate(parse("""
+        font "Courier"
+        define guide path {
+            point 0 0
+            point 8 0
+        }
+        for distance in (0 -4.75 4.75) {
+            text {
+                along guide
+                offset distance
+                "HHHH"
+            }
+        }
+        """), delegate: nil)
+        let paths = scene.children.map { $0.paths(pretransformed: false) }
+        guard paths.map(\.count) == [4, 2, 2] else { return XCTFail("Expected two glyphs to clip at either end") }
+        for (original, shifted) in zip(paths[0].suffix(2), paths[1]) {
+            XCTAssertTrue(shifted.isApproximatelyEqual(to: original.translated(by: [-4.75, 0])))
+        }
+        for (original, shifted) in zip(paths[0].prefix(2), paths[2]) {
+            XCTAssertTrue(shifted.isApproximatelyEqual(to: original.translated(by: [4.75, 0])))
+        }
+        XCTAssertLessThan(Bounds(paths[1]).min.x, 0)
+        XCTAssertGreaterThan(Bounds(paths[2]).max.x, 8)
     }
 
     func testLogicalTextAlignmentUsesNaturalAndExplicitDirection() throws {
@@ -351,10 +378,13 @@ final class GeometryTests: XCTestCase {
         XCTAssertEqual(flat.count, 5)
         XCTAssertEqual(flat, qualified)
         XCTAssertEqual(flat.count, guided.count)
+        let bounds = Bounds(flat)
+        let guidedBounds = Bounds(guided)
+        let scale = guidedBounds.size.x / bounds.size.x
+        XCTAssertGreaterThan(scale, 1)
         for (glyph, onPath) in zip(flat, guided) {
-            XCTAssertTrue(glyph.translated(by: [10, 0]).isApproximatelyEqual(to: onPath))
+            XCTAssertTrue(glyph.scaled(by: scale).translated(by: [10, 0]).isApproximatelyEqual(to: onPath))
         }
-        let bounds = Bounds(flat.map(\.bounds))
         XCTAssertEqual(bounds.center.y, 0, accuracy: 0.01)
         XCTAssertEqual(bounds.center.x, 0, accuracy: 0.1)
     }
@@ -377,33 +407,39 @@ final class GeometryTests: XCTestCase {
         XCTAssertEqual(firstLine.bounds.max.y, 0, accuracy: 0.01)
     }
 
-    func testTextAlongUsesPathAsBaseline() throws {
+    func testTextAlongStretchesAndCompressesToTheGuideLength() throws {
         let scene = try evaluate(parse("""
-        text "Hello"
-        text {
-            along path {
-                point 8 5
-                point 8 15
+        font "Courier"
+        text "HHHHH"
+        for end in (15 6) {
+            text {
+                along path {
+                    point 8 5
+                    point 8 end
+                }
+                "HHHHH"
             }
-            "Hello"
         }
         """), delegate: nil)
-        let flat = try XCTUnwrap(scene.children.first)
-        let guided = try XCTUnwrap(scene.children.last)
-        guard case let .text(text) = guided.type else {
-            return XCTFail("Expected text geometry")
-        }
-        XCTAssertEqual(text.along, .line([8, 5], [8, 15]))
-        let expected = flat.paths(pretransformed: false).rotated(by: .roll(-.halfPi)).translated(by: [8, 5])
-        let actual = guided.paths(pretransformed: false)
-        XCTAssertEqual(actual.count, 5)
-        XCTAssertEqual(expected.count, actual.count)
-        for (actual, expected) in zip(actual, expected) {
-            XCTAssertTrue(actual.isApproximatelyEqual(to: expected))
-        }
+        let flat = try XCTUnwrap(scene.children.first).paths(pretransformed: false)
+        guard flat.count == 5, scene.children.count == 3 else { return XCTFail("Expected three five-glyph shapes") }
+        let advance = (flat[1].bounds.min.x - flat[0].bounds.min.x) * Double(flat.count)
+        for (guided, length) in zip(scene.children.dropFirst(), [10.0, 1.0]) {
+            guard case let .text(text) = guided.type else {
+                return XCTFail("Expected text geometry")
+            }
+            XCTAssertEqual(text.along, .line([8, 5], [8, 5 + length]))
+            let expected = flat.scaled(by: length / advance)
+                .rotated(by: .roll(-.halfPi)).translated(by: [8, 5])
+            let actual = guided.paths(pretransformed: false)
+            XCTAssertEqual(actual.count, expected.count)
+            for (actual, expected) in zip(actual, expected) {
+                XCTAssertTrue(actual.isApproximatelyEqual(to: expected))
+            }
 
-        let encoded = try JSONEncoder().encode(text)
-        XCTAssertEqual(try JSONDecoder().decode(TextPath.self, from: encoded), text)
+            let encoded = try JSONEncoder().encode(text)
+            XCTAssertEqual(try JSONDecoder().decode(TextPath.self, from: encoded), text)
+        }
         let legacy = Data(#"{"text":[],"detail":2,"paths":[]}"#.utf8)
         XCTAssertNil(try JSONDecoder().decode(TextPath.self, from: legacy).along)
     }

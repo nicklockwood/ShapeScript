@@ -477,6 +477,7 @@ extension Path {
             along: along,
             offset: offset,
             width: width,
+            stretchToFit: along != nil,
             detail: detail,
             isCancelled: isCancelled
         )

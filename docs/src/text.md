@@ -250,7 +250,7 @@ Use `leading` or `trailing` to align with the start or end of the text's reading
 
 ## Text Along a Path
 
-Use `along` to lay out text on a path. The text starts at the first path point, and each glyph is rotated to follow the baseline.
+Use `along` to lay out text on a path. Each line scales to fit the length of the path. The letters keep their proportions and rotate to follow the baseline.
 
 ```swift
 text {
@@ -265,11 +265,9 @@ text {
 
 ![Text along a path](../images/text-path.png)
 
-On an open path, glyphs whose centers fall past the end are clipped. On a closed path, the text can follow the baseline for one full circuit.
+Use `offset` to move the lettering after it has been fitted to the path. The first component is the distance along the path, the second is the height above the baseline, and the third is the distance out of the path's plane. For example, `offset 2 0.1` moves the lettering two units along the path and lifts it 0.1 units above the baseline.
 
-Use `alignment center` to center the text along the path's length, or `alignment right` to place it at the end. For right-to-left text, `alignment leading` anchors it at the end of the path and `alignment trailing` anchors it at the start.
-
-Use `offset` to move the lettering relative to the path after alignment. The first component is the distance along the path, the second is the height above the baseline, and the third is the distance out of the path's plane. For example, `offset 2 0.1` moves the lettering two units along the path and lifts it 0.1 units above the baseline.
+The offset leaves the scale unchanged. On an open path, ShapeScript clips glyphs whose centers move past either end. On a closed path, an offset moves the start of the fitted text around the loop.
 
 ## Fonts
 
