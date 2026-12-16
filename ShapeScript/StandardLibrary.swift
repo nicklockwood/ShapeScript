@@ -879,7 +879,7 @@ extension Symbols {
         }),
     ]
 
-    static let inlineText: SymbolPair = .block(.init(.color, .textStyle, .text, .list(.text))) { context in
+    static let inlineText: SymbolPair = .block(.init(.color, .inlineTextStyle, .text, .list(.text))) { context in
         .list(context.textValues.enumerated().map { index, text in
             var text = text
             text.continuesLine = index == 0 || text.continuesLine == true
@@ -1083,6 +1083,11 @@ private extension Options {
         "linespacing": .finite(.number),
         "letterspacing": .finite(.number),
     ]
+
+    static let inlineTextStyle = textStyle.merging([
+        "size": .finite(.size),
+        "offset": .finite(.vector),
+    ]) { $1 }
 }
 
 private func _merge(_ symbols: Symbols...) -> Symbols {

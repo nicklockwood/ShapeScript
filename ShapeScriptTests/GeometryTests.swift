@@ -186,6 +186,80 @@ final class GeometryTests: XCTestCase {
 
     #if canImport(CoreText)
 
+    func testInlineTextSizeAffectsTheGlyphAndItsAdvance() throws {
+        let prefix = String(repeating: "H", count: 8)
+        let start = prefix.count
+        for (size, width, height) in [("0.5", 0.5, 0.5), ("0.5 1.5 3", 0.5, 1.5), ("1.5 1", 1.5, 1)] {
+            let scene = try evaluate(parse("""
+            font "Courier"
+            text "\(prefix)HHH"
+            text {
+                text "\(prefix)"
+                text {
+                    size \(size)
+                    offset 0.25
+                    "HH"
+                }
+                text "H"
+            }
+            """), delegate: nil)
+            let plain = try XCTUnwrap(scene.children.first).paths(pretransformed: false)
+            let styled = try XCTUnwrap(scene.children.last).paths(pretransformed: false)
+            guard plain.count == start + 3, styled.count == plain.count else {
+                return XCTFail("Expected one path per glyph")
+            }
+            let firstGlyph = plain[0].bounds
+            let advance = plain[1].bounds.min.x - firstGlyph.min.x
+            let resized = styled[start].bounds
+            XCTAssertTrue(styled[start - 1].isApproximatelyEqual(to: plain[start - 1]))
+            XCTAssertEqual(resized.size.x, firstGlyph.size.x * width, accuracy: 1e-8)
+            XCTAssertEqual(resized.size.y, firstGlyph.size.y * height, accuracy: 1e-8)
+            XCTAssertEqual(
+                resized.min.x, advance * Double(start) + firstGlyph.min.x * width + 0.25,
+                accuracy: 1e-8
+            )
+            XCTAssertEqual(styled[start + 1].bounds.min.x - resized.min.x, advance * width, accuracy: 1e-8)
+            XCTAssertEqual(styled[start + 2].bounds.size.y, firstGlyph.size.y, accuracy: 1e-8)
+            XCTAssertEqual(
+                styled[start + 2].bounds.min.x, plain[start + 2].bounds.min.x + 2 * advance * (width - 1),
+                accuracy: 1e-8
+            )
+        }
+    }
+
+    func testInlineTextOffsetAddsToTheBlockOffsetInGuideCoordinates() throws {
+        let scene = try evaluate(parse("""
+        font "Courier"
+        define guide path {
+            point 0 0
+            point 0 10
+        }
+        text {
+            along guide
+            offset 2 0.2 0.3
+            "HHH"
+        }
+        text {
+            along guide
+            offset 2 0.2 0.3
+            text "H"
+            text {
+                offset 0.25 0.1 0.2
+                text "H"
+            }
+            text "H"
+        }
+        """), delegate: nil)
+        let plain = try XCTUnwrap(scene.children.first).paths(pretransformed: false)
+        let styled = try XCTUnwrap(scene.children.last).paths(pretransformed: false)
+        guard plain.count == 3, styled.count == 3 else {
+            return XCTFail("Expected three glyphs in each text block")
+        }
+        XCTAssertTrue(styled[0].isApproximatelyEqual(to: plain[0]))
+        XCTAssertTrue(styled[1].isApproximatelyEqual(to: plain[1].translated(by: [-0.1, 0.25, 0.2])))
+        XCTAssertTrue(styled[2].isApproximatelyEqual(to: plain[2]))
+    }
+
     func testTextOffsetMovesGlyphsAlongAndAcrossTheGuide() throws {
         for guide in ["", "along path { point 0\npoint 10 }"] {
             func bounds(offset: String) throws -> Bounds {

@@ -1449,12 +1449,18 @@ extension EvaluationContext {
             case let .text(text) where text.continuesLine != nil:
                 return value
             case _ where state.childTypes.subtypes.contains(.text):
+                let size = isInlineText ? self.value(for: "size")?.vectorValue : nil
+                if let size, size.x <= 0 || size.y <= 0 {
+                    throw RuntimeErrorType.custom("Inline text size must use positive width and height")
+                }
                 return .text(TextValue(
                     string: value.stringValue,
                     font: currentFont,
                     color: state.material.color,
                     linespacing: self.value(for: "linespacing")?.doubleValue,
-                    letterspacing: self.value(for: "letterspacing")?.doubleValue
+                    letterspacing: self.value(for: "letterspacing")?.doubleValue,
+                    size: size,
+                    offset: isInlineText ? self.value(for: "offset")?.vectorValue : nil
                 ))
             default:
                 return value

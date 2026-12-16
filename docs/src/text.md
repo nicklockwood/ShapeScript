@@ -90,6 +90,23 @@ text {
 }
 ```
 
+Use `size` to change the font size in a nested `text` block. A size of `0.6` lays out those characters at 60% of the normal font size. Use `offset` to move the characters after layout, for example to raise a superscript:
+
+```swift
+text {
+    "x"
+    text {
+        size 0.6
+        offset 0 0.25
+        "2"
+    }
+}
+```
+
+![Text superscript using nested text size and offset](../images/text-superscript.png)
+
+The outer `size` scales the finished text. When the text follows an `along` path, the inline offset uses the same path-relative directions as the outer offset. The two offsets are added together.
+
 ## Wrap Width
 
 By default, text is laid out on a single line unless you explicitly add line-breaks, either by splitting the text into multiple literals or by adding `\n` escape sequences.

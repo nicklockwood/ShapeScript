@@ -123,6 +123,7 @@ final class EvaluationContext {
     var userSymbols: Symbols = [:]
     var options: Options = [:]
     private(set) var localOptionValues: [String: Value] = [:]
+    var isInlineText: Bool { state.childTypes == .text && options["size"] != nil }
     private let documentURL: URL?
     private let importCache: ImportCache
     private var importStack: [URL]
@@ -244,7 +245,8 @@ final class EvaluationContext {
             new.symbols["text"] = Symbols.inlineText
             if state.childTypes == .text {
                 for (name, value) in localOptionValues where type.options[name] != nil {
-                    new.define(name, as: .option(value))
+                    // The outer offset places the whole layout. Each inline offset places a run.
+                    new.define(name, as: name == "offset" && !isInlineText ? nil : .option(value))
                 }
             }
         }

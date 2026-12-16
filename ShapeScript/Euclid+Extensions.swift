@@ -216,16 +216,27 @@ extension NSAttributedString {
         color: Color?,
         linespacing: Double?,
         letterspacing: Double? = nil,
+        size: Vector? = nil,
+        offset: Vector? = nil,
         direction: TextDirection = .natural
     ) {
         var fontName = (font ?? "Helvetica") as CFString
         #if canImport(CoreGraphics)
         fontName = CGFont(fontName)?.postScriptName ?? fontName
         #endif
-        let font = CTFontCreateWithName(fontName as CFString, 1, nil)
+        let font: CTFont
+        if let size {
+            var transform = CGAffineTransform(scaleX: size.x, y: size.y)
+            font = CTFontCreateWithName(fontName, 1, &transform)
+        } else {
+            font = CTFontCreateWithName(fontName, 1, nil)
+        }
         var attributes = [NSAttributedString.Key.font: font as Any]
         if let letterspacing, letterspacing != 0 {
             attributes[NSAttributedString.Key(kCTTrackingAttributeName as String)] = letterspacing
+        }
+        if let offset, offset != .zero {
+            attributes[.euclidTextOffset] = offset
         }
         #if canImport(AppKit) || canImport(UIKit)
         let paragraphStyle = NSMutableParagraphStyle()
@@ -278,6 +289,8 @@ extension Path {
                 color: text.color,
                 linespacing: text.linespacing,
                 letterspacing: text.letterspacing,
+                size: text.size,
+                offset: text.offset,
                 direction: direction
             ))
         }
