@@ -103,6 +103,94 @@ final class SVGImportTests: XCTestCase {
         XCTAssertLessThan(glyphs[2].bounds.center.y, glyphs[1].bounds.center.y)
     }
 
+    func testTextLengthAdjustsSpacingOrScalesGlyphsHorizontally() throws {
+        func glyphs(_ options: String, text: String = "HHH") throws -> [Bounds] {
+            let drawing = svg("""
+            <text x="10" y="60" font-family="Courier" font-size="10" \(options)>\(text)</text>
+            """)
+            return try load(drawing).paths(pretransformed: true).flatMap(\.subpaths).map(\.bounds)
+        }
+        let natural = try glyphs("")
+        let spacing = try glyphs(#"textLength="30""#)
+        let explicitSpacing = try glyphs(#"textLength="30%" lengthAdjust="spacing""#)
+        let scaled = try glyphs(#"textLength="30" lengthAdjust="spacingAndGlyphs""#)
+        guard natural.count == 3, spacing.count == 3, scaled.count == 3 else {
+            return XCTFail("Expected three glyphs in each text element")
+        }
+        let advance = natural[1].min.x - natural[0].min.x
+        let scale = 30 / (3 * advance)
+        XCTAssertEqual(explicitSpacing, spacing)
+        for i in natural.indices {
+            XCTAssertEqual(spacing[i].size.x, natural[i].size.x, accuracy: 1e-8)
+            XCTAssertEqual(scaled[i].size.x, natural[i].size.x * scale, accuracy: 1e-8)
+            XCTAssertEqual(scaled[i].size.y, natural[i].size.y, accuracy: 1e-8)
+        }
+        XCTAssertEqual(spacing[2].min.x - spacing[0].min.x, 30 - advance, accuracy: 1e-8)
+        XCTAssertEqual(scaled[2].min.x - scaled[0].min.x, 20, accuracy: 1e-8)
+
+        let anchored = try glyphs(#"textLength="30" text-anchor="end""#)
+        XCTAssertEqual(anchored, spacing.map { $0.translated(by: [-30, 0]) })
+        let nested = try glyphs("", text: #"H<tspan textLength="20" lengthAdjust="spacingAndGlyphs">HH</tspan>H"#)
+        guard nested.count == 4 else { return XCTFail("Expected four glyphs") }
+        XCTAssertEqual(nested[1].size.x, natural[0].size.x * (20 / (2 * advance)), accuracy: 1e-8)
+        XCTAssertEqual(nested[3].min.x - nested[0].min.x, advance + 20, accuracy: 1e-8)
+        let fittedParent = try glyphs(
+            #"textLength="40" lengthAdjust="spacingAndGlyphs""#,
+            text: #"H<tspan textLength="20" lengthAdjust="spacingAndGlyphs">HH</tspan>H"#
+        )
+        XCTAssertEqual(fittedParent.count, 4)
+        for glyph in fittedParent {
+            XCTAssertEqual(glyph.size.x, nested[1].size.x, accuracy: 1e-8)
+        }
+    }
+
+    func testTextPathLengthAdjustmentAndStretchMethod() throws {
+        func glyphs(_ path: String, method: String, length: String = "") throws -> [Path] {
+            let drawing = svg("""
+            <text font-family="Courier" font-size="20">
+              <textPath path="\(path)" method="\(method)" startOffset="20" \(length)>HH</textPath>
+            </text>
+            """)
+            return try load(drawing).paths(pretransformed: true).flatMap(\.subpaths)
+        }
+        let line = "M0 50 H100"
+        let aligned = try glyphs(line, method: "align", length: #"textLength="60" lengthAdjust="spacingAndGlyphs""#)
+        let stretched = try glyphs(line, method: "stretch", length: #"textLength="60" lengthAdjust="spacingAndGlyphs""#)
+        guard aligned.count == 2, stretched.count == 2 else { return XCTFail("Expected two glyphs") }
+        XCTAssertEqual(aligned[1].bounds.min.x - aligned[0].bounds.min.x, 30, accuracy: 1e-8)
+        for (aligned, stretched) in zip(aligned, stretched) {
+            XCTAssertTrue(aligned.bounds.isApproximatelyEqual(to: stretched.bounds))
+        }
+        let shifted = try glyphs(
+            line,
+            method: "stretch",
+            length: #"dx="5" textLength="60" lengthAdjust="spacingAndGlyphs""#
+        )
+        XCTAssertEqual(shifted.count, stretched.count)
+        for (shifted, original) in zip(shifted, stretched) {
+            XCTAssertTrue(shifted.bounds.isApproximatelyEqual(to: original.bounds.translated(by: [5, 0])))
+        }
+        let curve = "M0 60 Q50 0 100 60"
+        let curvedAligned = try glyphs(curve, method: "align")
+        let curvedStretched = try glyphs(curve, method: "stretch")
+        XCTAssertEqual(curvedStretched.count, curvedAligned.count)
+        XCTAssertFalse(curvedStretched.isEmpty)
+        XCTAssertNotEqual(curvedStretched, curvedAligned)
+    }
+
+    func testTextPathLengthCalibratesAbsoluteStartOffsets() throws {
+        func glyphs(_ length: String, offset: String) throws -> [Path] {
+            try load(svg("""
+            <defs><path id="guide" d="M0 40 H100" \(length)/></defs>
+            <text font-family="Courier" font-size="10"><textPath href="#guide" startOffset="\(offset)">HH</textPath></text>
+            """)).paths(pretransformed: true)
+        }
+        let expected = try glyphs("", offset: "20")
+        XCTAssertFalse(expected.isEmpty)
+        XCTAssertEqual(try glyphs(#"pathLength="50""#, offset: "10"), expected)
+        XCTAssertEqual(try glyphs(#"pathLength="50""#, offset: "20%"), expected)
+    }
+
     func testTextPathLegacyReferenceAndSpanPositioning() throws {
         let actual = try load(svg("""
         <defs><path id="backward" d="M100 50 H0"/></defs>

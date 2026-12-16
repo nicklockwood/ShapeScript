@@ -853,12 +853,342 @@ private final class SVGElement {
 }
 
 #if canImport(CoreText)
+
+private struct SVGTextGuide {
+    let path: Path
+    let startOffset: Double
+    let stretchesGlyphs: Bool
+    private let edges: [LineSegment]
+    private let ends: [Double]
+
+    init(path: Path, startOffset: Double, stretchesGlyphs: Bool) {
+        self.path = path
+        self.startOffset = startOffset
+        self.stretchesGlyphs = stretchesGlyphs
+        self.edges = path.orderedEdges
+        var distance = 0.0
+        self.ends = edges.map {
+            distance += $0.length
+            return distance
+        }
+    }
+
+    var length: Double { ends.last ?? 0 }
+    var wraps: Bool { path.isClosed && path.subpaths.count == 1 }
+
+    // Sampling an outline can extend beyond an endpoint even when the glyph midpoint is visible.
+    func frame(at distance: Double) -> (point: Vector, tangent: Vector) {
+        var distance = distance
+        if wraps {
+            distance = distance.truncatingRemainder(dividingBy: length)
+            if distance < 0 { distance += length }
+        }
+        var low = 0, high = ends.count - 1
+        while low < high {
+            let mid = (low + high) / 2
+            if ends[mid] <= distance {
+                low = mid + 1
+            } else {
+                high = mid
+            }
+        }
+        let edge = edges[low]
+        let tangent = edge.direction
+        return (edge.start + tangent * (distance - (low == 0 ? 0 : ends[low - 1])), tangent)
+    }
+}
+
+private struct SVGTextLength {
+    static let attribute = NSAttributedString.Key("SVGTextLengthScope")
+
+    let width: Double
+    let scalesGlyphs: Bool
+    let parent: Int?
+    var children = [Int]()
+    var range: Range<Int>?
+}
+
+private struct SVGTextRun {
+    let text: NSAttributedString
+    let line: CTLine
+    let x: Double
+    let y: Double
+    let rotation: Double
+}
+
+private struct SVGTextChunk {
+    let runs: [SVGTextRun]
+    let start: Double
+    let firstX: Double
+    let advance: Double
+    let anchor: TextAlignment.Horizontal
+    let rightToLeft: Bool
+    let guide: SVGTextGuide?
+}
+
+private struct SVGTextGlyph {
+    let outline: CGPath?
+    let color: Color?
+    let scope: Int?
+    let cluster: Int
+    let rotation: Double
+    let y: Double
+    var x: Double
+    var advance: Double
+    var scale = 1.0
+
+    func path(at x: Double, in chunk: SVGTextChunk, detail: Int) -> Path? {
+        guard let outline, scale.isFinite, scale > 0, advance.isFinite else { return nil }
+        let bounds = outline.boundingBox
+        let margin = max(abs(bounds.minX), abs(bounds.maxX)) * scale + max(abs(bounds.minY), abs(bounds.maxY))
+        guard (abs(x) + abs(y) + abs(advance) + margin).isFinite else { return nil }
+        let angle = rotation * .pi / 180
+        let c = cos(angle), s = sin(angle)
+        let midpoint = x + advance / 2
+        let frame: (point: Vector, tangent: Vector)
+        if let guide = chunk.guide {
+            guard midpoint.isFinite else { return nil }
+            if guide.wraps {
+                let phase = midpoint - guide.startOffset
+                let anchor = chunk.anchor.offset(for: guide.length, rightToLeft: chunk.rightToLeft)
+                guard phase >= anchor, phase < anchor + guide.length else { return nil }
+            } else if midpoint < 0 || midpoint > guide.length {
+                return nil
+            }
+            frame = guide.frame(at: midpoint)
+        } else {
+            frame = ([midpoint, 0], .unitX)
+        }
+
+        func position(_ point: CGPoint) -> CGPoint {
+            let dx = c * point.x * scale + s * point.y
+            let rise = -s * point.x * scale + c * point.y - y
+            if let guide = chunk.guide, guide.stretchesGlyphs {
+                let frame = guide.frame(at: x + dx)
+                return CGPoint(frame.point + Vector(frame.tangent.y, -frame.tangent.x) * rise)
+            }
+            let normal = Vector(frame.tangent.y, -frame.tangent.x)
+            return CGPoint(frame.point + frame.tangent * (dx - advance / 2) + normal * rise)
+        }
+
+        let projected = CGMutablePath()
+        var previous = CGPoint.zero, start = CGPoint.zero
+        func addLine(to point: CGPoint) {
+            if let guide = chunk.guide, guide.stretchesGlyphs, guide.length > 0 {
+                let span = abs(c * (point.x - previous.x) * scale + s * (point.y - previous.y))
+                let steps = Int(min(64, ceil(span / guide.length * Double(detail) * 8)))
+                if steps > 1 {
+                    for step in 1 ..< steps {
+                        let t = Double(step) / Double(steps)
+                        projected.addLine(to: position(CGPoint(
+                            x: previous.x + (point.x - previous.x) * t,
+                            y: previous.y + (point.y - previous.y) * t
+                        )))
+                    }
+                }
+            }
+            projected.addLine(to: position(point))
+            previous = point
+        }
+        outline.applyWithBlock {
+            let element = $0.pointee
+            let points = element.points
+            switch element.type {
+            case .moveToPoint:
+                projected.move(to: position(points[0]))
+                start = points[0]
+                previous = start
+            case .addLineToPoint:
+                addLine(to: points[0])
+            case .addQuadCurveToPoint:
+                projected.addQuadCurve(to: position(points[1]), control: position(points[0]))
+                previous = points[1]
+            case .addCurveToPoint:
+                projected.addCurve(
+                    to: position(points[2]),
+                    control1: position(points[0]),
+                    control2: position(points[1])
+                )
+                previous = points[2]
+            case .closeSubpath:
+                if chunk.guide?.stretchesGlyphs == true, previous != start { addLine(to: start) }
+                projected.closeSubpath()
+            @unknown default: break
+            }
+        }
+        let path = Path(projected, windingRule: .nonZero, detail: detail, color: color)
+        return path.faceNormal.dot(.unitZ) < 0 ? path.inverted() : path
+    }
+}
+
+private struct SVGTextLayout {
+    var glyphs = [SVGTextGlyph]()
+    var lengths: [SVGTextLength]
+    var chunkRanges = [Range<Int>]()
+
+    init(chunks: [SVGTextChunk], lengths: [SVGTextLength], isCancelled: CancellationHandler) throws {
+        self.lengths = lengths
+        var origin = 0.0
+        var character = 0
+        for chunk in chunks {
+            let start = glyphs.count
+            for run in chunk.runs {
+                if isCancelled() { throw CancellationError() }
+                var shaped = [SVGTextGlyph]()
+                let string = run.text.string as NSString
+                for runGlyphs in CTLineGetGlyphRuns(run.line) as! [CTRun] {
+                    let attributes = CTRunGetAttributes(runGlyphs) as! [NSAttributedString.Key: Any]
+                    guard let fontValue = attributes[.font] else { continue }
+                    let font = fontValue as! CTFont
+                    let scope = attributes[SVGTextLength.attribute] as? Int
+                    let color = (attributes[.foregroundColor] as? OSColor).map(Color.init)
+                    let matrix = CTRunGetTextMatrix(runGlyphs)
+                    for index in 0 ..< CTRunGetGlyphCount(runGlyphs) {
+                        if index.isMultiple(of: 256), isCancelled() { throw CancellationError() }
+                        let range = CFRangeMake(index, 1)
+                        var glyph = CGGlyph(), position = CGPoint.zero, advance = CGSize.zero, stringIndex = 0
+                        CTRunGetGlyphs(runGlyphs, range, &glyph)
+                        CTRunGetPositions(runGlyphs, range, &position)
+                        CTRunGetAdvances(runGlyphs, range, &advance)
+                        CTRunGetStringIndices(runGlyphs, range, &stringIndex)
+                        position = position.applying(matrix)
+                        if stringIndex >= 0, stringIndex < string.length {
+                            stringIndex = string.rangeOfComposedCharacterSequence(at: stringIndex).location
+                        }
+                        shaped.append(SVGTextGlyph(
+                            outline: CTFontCreatePathForGlyph(font, glyph, nil), color: color, scope: scope,
+                            cluster: character + stringIndex, rotation: run.rotation, y: run.y - position.y,
+                            x: origin + run.x - chunk.start + position.x, advance: advance.width
+                        ))
+                    }
+                }
+                for glyph in shaped.sorted(by: { $0.cluster < $1.cluster }) {
+                    var scope = glyph.scope
+                    while let index = scope {
+                        let start = self.lengths[index].range?.lowerBound ?? glyphs.count
+                        self.lengths[index].range = start ..< (glyphs.count + 1)
+                        scope = self.lengths[index].parent
+                    }
+                    glyphs.append(glyph)
+                }
+                character += string.length
+            }
+            chunkRanges.append(start ..< glyphs.count)
+            origin += chunk.advance
+        }
+        let roots = lengths.indices.filter { lengths[$0].parent == nil }
+        try applyChildren(roots, in: glyphs.indices, isCancelled: isCancelled)
+    }
+
+    private func bounds(of range: Range<Int>) -> ClosedRange<Double> {
+        var lower = Double.infinity, upper = -Double.infinity
+        for glyph in glyphs[range] {
+            lower = min(lower, glyph.x, glyph.x + glyph.advance)
+            upper = max(upper, glyph.x, glyph.x + glyph.advance)
+        }
+        return lower ... upper
+    }
+
+    private mutating func applyChildren(
+        _ children: [Int], in range: Range<Int>, isCancelled: CancellationHandler
+    ) throws {
+        var shift = 0.0
+        var start = range.lowerBound
+        for child in children {
+            guard let childRange = lengths[child].range else { continue }
+            for index in start ..< childRange.lowerBound { glyphs[index].x += shift }
+            let adjustment = try adjust(child, in: childRange, isCancelled: isCancelled)
+            for index in childRange { glyphs[index].x += shift }
+            shift += adjustment
+            start = childRange.upperBound
+        }
+        for index in start ..< range.upperBound { glyphs[index].x += shift }
+    }
+
+    private mutating func adjust(
+        _ scope: Int, in range: Range<Int>, isCancelled: CancellationHandler
+    ) throws -> Double {
+        if isCancelled() { throw CancellationError() }
+        let originalEnd = bounds(of: range).upperBound
+        let spec = lengths[scope]
+        try applyChildren(spec.children, in: range, isCancelled: isCancelled)
+        let extent = bounds(of: range)
+        let width = extent.upperBound - extent.lowerBound
+
+        // A resolved descendant moves as one unit and keeps its own glyph dimensions.
+        let children = spec.children.compactMap { lengths[$0].range }
+        var groups = [(range: Range<Int>, extent: ClosedRange<Double>, fixed: Bool)]()
+        var index = range.lowerBound, child = 0
+        while index < range.upperBound {
+            if isCancelled() { throw CancellationError() }
+            let fixed = child < children.count && index == children[child].lowerBound
+            var end = index + 1
+            if fixed {
+                end = children[child].upperBound
+                child += 1
+            } else {
+                while end < range.upperBound, glyphs[end].cluster == glyphs[index].cluster,
+                      glyphs[end].scope == glyphs[index].scope
+                { end += 1 }
+            }
+            groups.append((index ..< end, bounds(of: index ..< end), fixed))
+            index = end
+        }
+        groups.sort { $0.extent.lowerBound < $1.extent.lowerBound }
+        if spec.scalesGlyphs {
+            let fixedWidth = groups.lazy.filter(\.fixed)
+                .reduce(0.0) { $0 + $1.extent.upperBound - $1.extent.lowerBound }
+            if width > fixedWidth {
+                let scale = max(0, spec.width - fixedWidth) / (width - fixedWidth)
+                var fixedBefore = 0.0
+                for group in groups {
+                    let start = group.extent.lowerBound
+                    let adjusted = extent.lowerBound + fixedBefore + (start - extent.lowerBound - fixedBefore) * scale
+                    for index in group.range {
+                        if group.fixed {
+                            glyphs[index].x += adjusted - start
+                        } else {
+                            glyphs[index].x = adjusted + (glyphs[index].x - start) * scale
+                            glyphs[index].advance *= scale
+                            glyphs[index].scale *= scale
+                        }
+                    }
+                    if group.fixed { fixedBefore += group.extent.upperBound - start }
+                }
+            }
+        } else if groups.count > 1 {
+            let spacing = (spec.width - width) / Double(groups.count - 1)
+            for (index, group) in groups.enumerated() {
+                for glyph in group.range { glyphs[glyph].x += Double(index) * spacing }
+            }
+        }
+        return bounds(of: range).upperBound - originalEnd
+    }
+
+    func paths(chunks: [SVGTextChunk], detail: Int, isCancelled: CancellationHandler) throws -> [Path] {
+        var paths = [Path]()
+        for (chunk, range) in zip(chunks, chunkRanges) where !range.isEmpty {
+            let extent = bounds(of: range)
+            let advance = extent.upperBound - extent.lowerBound
+            let x = chunk.firstX - extent.lowerBound + chunk.anchor.offset(for: advance, rightToLeft: chunk.rightToLeft)
+            for glyph in glyphs[range] {
+                if isCancelled() { throw CancellationError() }
+                if let path = glyph.path(at: glyph.x + x, in: chunk, detail: detail) {
+                    paths.append(path)
+                }
+            }
+        }
+        return paths
+    }
+}
+
 private extension SVGElement {
     /// Resolves a text baseline in the text element's own coordinate system.
     func textGuide(
         elements: [String: SVGElement], detail: Int, warn: (String, SVGElement) -> Void
-    ) throws -> (path: Path, startOffset: Double)? {
+    ) throws -> SVGTextGuide? {
         let path: Path
+        var declaredLength: Double?
         if let data = attributes["path"] {
             path = try parsePath(data, detail: detail)
         } else {
@@ -880,8 +1210,14 @@ private extension SVGElement {
                 warn("Unsupported SVG textPath target '\(target.name)'", self)
                 return nil
             }
-            if target.attributes["pathLength"] != nil {
-                warn("SVG textPath uses the measured path length", target)
+            if let rawLength = target.style(inheriting: [:])["path-length"] ?? target.attributes["pathLength"],
+               rawLength != "none"
+            {
+                let length = try Self.length(rawLength, line: target.line)
+                guard length.isFinite, length >= 0 else {
+                    throw SVGImportError(message: "Invalid SVG pathLength", line: target.line)
+                }
+                declaredLength = length
             }
             var guide = try target.path(detail: detail, segments: nil)
             if !guide.isEmpty {
@@ -909,21 +1245,24 @@ private extension SVGElement {
         let length = path.length
         guard length.isFinite, length > 0 else { return nil }
         let rawOffset = (attributes["startOffset"] ?? "0").trimmingCharacters(in: .whitespacesAndNewlines)
-        let startOffset: Double = if rawOffset.hasSuffix("%"), let fraction = Double(rawOffset.dropLast()) {
-            fraction / 100 * length
+        let startOffset: Double
+        if rawOffset.hasSuffix("%"), let fraction = Double(rawOffset.dropLast()) {
+            startOffset = fraction / 100 * length
         } else {
-            try Self.length(rawOffset, line: line)
+            let offset = try Self.length(rawOffset, line: line)
+            startOffset = offset == 0 ? 0 : offset * (length / (declaredLength ?? length))
         }
         guard startOffset.isFinite else {
+            if declaredLength == 0 { return nil }
             throw SVGImportError(message: "Invalid SVG textPath startOffset", line: line)
         }
-        if let method = attributes["method"], method != "align" {
+        if let method = attributes["method"], method != "align", method != "stretch" {
             warn("Unsupported SVG textPath method '\(method)'", self)
         }
         let guide = attributes["side"] == "right" ? Path(
             subpaths: path.subpaths.reversed().map { $0.inverted() }, windingRule: path.windingRule
         ) : path
-        return (guide, startOffset)
+        return SVGTextGuide(path: guide, startOffset: startOffset, stretchesGlyphs: attributes["method"] == "stretch")
     }
 
     func textLengths(_ value: String) throws -> [Double] {
@@ -943,6 +1282,39 @@ private extension SVGElement {
         }
     }
 
+    func textLength(_ rawValue: String, font: CTFont, size: Double) throws -> Double {
+        let value = rawValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        if value.hasSuffix("%"), let fraction = Double(value.dropLast()) {
+            var viewport = parent
+            while let element = viewport {
+                if element.name == "svg" {
+                    if let viewBox = element.attributes["viewBox"],
+                       let width = try svgNumbers(viewBox, line: element.line).dropFirst(2).first
+                    {
+                        return fraction / 100 * width
+                    }
+                    if let width = element.attributes["width"], !width.hasSuffix("%") {
+                        return try fraction / 100 * Self.length(width, line: element.line)
+                    }
+                }
+                viewport = element.parent
+            }
+            return fraction / 100 * 300
+        }
+        for (unit, scale) in [("em", size), ("ex", CTFontGetXHeight(font))] where value.hasSuffix(unit) {
+            if let amount = Double(value.dropLast(unit.count)) { return amount * scale }
+        }
+        if value.hasSuffix("ch"), let amount = Double(value.dropLast(2)) {
+            var zero: UniChar = 0x30, glyph = CGGlyph(), advance = CGSize.zero
+            if CTFontGetGlyphsForCharacters(font, &zero, &glyph, 1) {
+                CTFontGetAdvancesForGlyphs(font, .horizontal, &glyph, &advance, 1)
+                return amount * advance.width
+            }
+            return amount * size / 2
+        }
+        return try Self.length(value, line: line)
+    }
+
     func textPaths(
         style: [String: String], elements: [String: SVGElement], detail: Int,
         isCancelled: @escaping CancellationHandler,
@@ -952,10 +1324,12 @@ private extension SVGElement {
         var previousWasSpace = true
         var x = 0.0, y = 0.0
         var chunkStart = 0.0
+        var chunkFirstX = 0.0
         var chunkAlignment: (anchor: TextAlignment.Horizontal, rightToLeft: Bool)?
-        var paths = [Path]()
-        var chunk = [(text: NSAttributedString, x: Double, y: Double, rotation: Double)]()
-        var guide: Path?
+        var chunks = [SVGTextChunk]()
+        var runs = [SVGTextRun]()
+        var lengths = [SVGTextLength]()
+        var guide: SVGTextGuide?
         var preserveSpace = false
         var rotation = 0.0
         struct PositionList {
@@ -978,39 +1352,29 @@ private extension SVGElement {
             guard text.length > 0 else { return }
             let line = CTLineCreateWithAttributedString(text)
             let advance = CTLineGetTypographicBounds(line, nil, nil, nil)
-            chunk.append((NSAttributedString(attributedString: text), x, y, rotation))
+            runs.append(SVGTextRun(
+                text: NSAttributedString(attributedString: text),
+                line: line,
+                x: x,
+                y: y,
+                rotation: rotation
+            ))
             x += advance
             text.deleteCharacters(in: NSRange(location: 0, length: text.length))
         }
         func flushChunk() {
             guard let alignment = chunkAlignment else { return }
             flushRun(trimTrailingSpace: true)
-            let offset = alignment.anchor.offset(for: x - chunkStart, rightToLeft: alignment.rightToLeft)
-            for run in chunk {
-                if let guide {
-                    paths += Path.text(
-                        run.text, along: guide,
-                        offset: [run.x + offset, -run.y, 0], rotation: .degrees(run.rotation),
-                        detail: max(1, detail / 8), isCancelled: isCancelled
-                    ).map { $0.scaled(by: [1, -1, 1]) }
-                } else {
-                    let angle = run.rotation * .pi / 180
-                    paths += Path.text(run.text, detail: max(1, detail / 8), isCancelled: isCancelled).map { path in
-                        path.mapPoints {
-                            let p = $0.position
-                            return $0.withPosition([
-                                run.x + offset + cos(angle) * p.x + sin(angle) * p.y,
-                                run.y + sin(angle) * p.x - cos(angle) * p.y,
-                                0,
-                            ])
-                        }
-                    }
-                }
-            }
-            chunk.removeAll()
+            chunks.append(SVGTextChunk(
+                runs: runs, start: chunkStart, firstX: chunkFirstX, advance: x - chunkStart,
+                anchor: alignment.anchor, rightToLeft: alignment.rightToLeft, guide: guide
+            ))
+            runs.removeAll()
             chunkAlignment = nil
         }
-        func append(_ node: SVGElement, style inherited: [String: String], size parentSize: Double) throws {
+        func append(
+            _ node: SVGElement, style inherited: [String: String], size parentSize: Double, scope parentScope: Int?
+        ) throws {
             if isCancelled() { throw CancellationError() }
             var style = node === self ? inherited : node.style(inheriting: inherited)
             if style["display"] == "none" || style["visibility"] == "hidden" { return }
@@ -1025,7 +1389,7 @@ private extension SVGElement {
             if lists["x"]?.isEmpty == false || lists["y"]?.isEmpty == false {
                 previousWasSpace = true
             }
-            for key in ["textLength", "lengthAdjust", "dominant-baseline", "alignment-baseline"] {
+            for key in ["dominant-baseline", "alignment-baseline"] {
                 if node.attributes[key] != nil || style[key] != nil {
                     warn("Unsupported SVG text attribute '\(key)'", node)
                 }
@@ -1060,6 +1424,27 @@ private extension SVGElement {
             var attributes: [NSAttributedString.Key: Any] = [
                 NSAttributedString.Key(kCTFontAttributeName as String): font,
             ]
+            let localStyle = node.style(inheriting: [:])
+            var scope = parentScope
+            if let value = localStyle["textLength"] ?? node.attributes["textLength"] {
+                let width = try node.textLength(value, font: font, size: size)
+                guard width.isFinite, width >= 0 else {
+                    throw SVGImportError(message: "Invalid SVG textLength", line: node.line)
+                }
+                let mode = localStyle["lengthAdjust"] ?? node.attributes["lengthAdjust"] ?? "spacing"
+                if mode != "spacing", mode != "spacingAndGlyphs" {
+                    warn("Unsupported SVG lengthAdjust '\(mode)'", node)
+                }
+                let index = lengths.count
+                lengths.append(SVGTextLength(
+                    width: width,
+                    scalesGlyphs: mode == "spacingAndGlyphs",
+                    parent: parentScope
+                ))
+                if let parentScope { lengths[parentScope].children.append(index) }
+                scope = index
+            }
+            attributes[SVGTextLength.attribute] = scope
             let paragraphStyle = NSMutableParagraphStyle()
             paragraphStyle.alignment = .left
             paragraphStyle.baseWritingDirection = style["direction"] == "rtl" ? .rightToLeft : .leftToRight
@@ -1123,6 +1508,7 @@ private extension SVGElement {
                                 default: .leading
                                 }
                                 chunkAlignment = (anchor, style["direction"] == "rtl")
+                                chunkFirstX = x
                             }
                             text.append(NSAttributedString(string: String(scalar), attributes: attributes))
                             preserveSpace = style["xml:space"] == "preserve"
@@ -1146,14 +1532,13 @@ private extension SVGElement {
                             continue
                         }
                         flushChunk()
-                        // Euclid lays out text in Y-up coordinates.
-                        guide = baseline.path.scaled(by: [1, -1, 1])
+                        guide = baseline
                         x = baseline.startOffset
                         y = 0
                         chunkStart = x
                         rotation = 0
                         previousWasSpace = true
-                        try append(child, style: style, size: size)
+                        try append(child, style: style, size: size, scope: scope)
                         flushChunk()
                         guide = nil
                         let endpoint = baseline.path.isClosed && baseline.path.subpaths.count == 1 ?
@@ -1171,15 +1556,48 @@ private extension SVGElement {
                     if child.attributes["transform"] != nil {
                         warn("SVG tspan transforms are not supported", child)
                     }
-                    try append(child, style: style, size: size)
+                    try append(child, style: style, size: size, scope: scope)
                 }
             }
         }
-        try append(self, style: style, size: 16)
+        try append(self, style: style, size: 16, scope: nil)
         flushChunk()
+        let glyphDetail = max(1, detail / 8)
+        if !lengths.isEmpty || chunks.contains(where: { $0.guide?.stretchesGlyphs == true }) {
+            return try SVGTextLayout(chunks: chunks, lengths: lengths, isCancelled: isCancelled).paths(
+                chunks: chunks, detail: glyphDetail, isCancelled: isCancelled
+            )
+        }
+        var paths = [Path]()
+        for chunk in chunks {
+            let offset = chunk.anchor.offset(for: chunk.advance, rightToLeft: chunk.rightToLeft)
+            let guide = chunk.guide?.path.scaled(by: [1, -1, 1])
+            for run in chunk.runs {
+                if let guide {
+                    paths += Path.text(
+                        run.text, along: guide,
+                        offset: [run.x + offset, -run.y, 0], rotation: .degrees(run.rotation),
+                        detail: glyphDetail, isCancelled: isCancelled
+                    ).map { $0.scaled(by: [1, -1, 1]) }
+                } else {
+                    let angle = run.rotation * .pi / 180
+                    paths += Path.text(run.text, detail: glyphDetail, isCancelled: isCancelled).map { path in
+                        path.mapPoints {
+                            let p = $0.position
+                            return $0.withPosition([
+                                run.x + offset + cos(angle) * p.x + sin(angle) * p.y,
+                                run.y + sin(angle) * p.x - cos(angle) * p.y,
+                                0,
+                            ])
+                        }
+                    }
+                }
+            }
+        }
         return paths
     }
 }
+
 #endif
 
 private final class SVGXMLDelegate: NSObject, XMLParserDelegate {
