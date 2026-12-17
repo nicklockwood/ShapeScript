@@ -103,6 +103,7 @@ public enum RuntimeErrorType: Error, Equatable {
     case unknownSymbol(String, options: [String])
     case unknownMember(String, of: String, options: [String])
     case invalidIndex(Double, range: Range<Int>)
+    case unknownColor(String, options: [String])
     case unknownFont(String, options: [String])
     case typeMismatch(for: String, index: Int = -1, expected: String, got: String)
     case forwardReference(String)
@@ -142,6 +143,8 @@ public extension RuntimeErrorType {
             return "Member '\(name)' not found in \(type)"
         case let .invalidIndex(index, _):
             return "Index \(index.logDescription) out of bounds"
+        case let .unknownColor(name, _):
+            return name.isEmpty ? "Color name cannot be blank" : "Unknown color '\(name)'"
         case let .unknownFont(name, _):
             return name.isEmpty ? "Font name cannot be blank" : "Unknown font '\(name)'"
         case .typeMismatch:
@@ -191,7 +194,7 @@ public extension RuntimeErrorType {
             if Symbols.all[name] != nil { return [] }
             let ordinals = !name.isOrdinal && options.contains { $0.isOrdinal } ? String.ordinals : []
             return name.bestMatches(in: options + ordinals)
-        case let .unknownFont(name, options):
+        case let .unknownColor(name, options), let .unknownFont(name, options):
             return name.trimmingCharacters(in: .whitespacesAndNewlines).bestMatches(in: options)
         case .typeMismatch,
              .forwardReference,
@@ -266,7 +269,7 @@ public extension RuntimeErrorType {
             return range.upperBound == 0 ?
                 "Tuple is empty." :
                 "Valid range is \(range.lowerBound) to \(range.upperBound - 1)."
-        case .unknownFont:
+        case .unknownColor, .unknownFont:
             return suggestions.suggestionHint
         case let .typeMismatch(for: name, index: i, expected: type, got: got):
             let description: String = if InfixOperator(rawValue: name) != nil, (0 ... 1).contains(i) {
@@ -359,6 +362,7 @@ public extension RuntimeError {
              .unknownSymbol,
              .unknownMember,
              .invalidIndex,
+             .unknownColor,
              .unknownFont:
             nil
         }

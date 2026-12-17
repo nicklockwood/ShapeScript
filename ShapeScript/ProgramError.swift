@@ -59,11 +59,10 @@ public extension ProgramError {
             switch runtimeError.type {
             case .fileAccessRestricted:
                 .fileAccess
-            case .unknownSymbol, .unknownMember, .invalidIndex, .unknownFont,
-                 .typeMismatch, .forwardReference, .unexpectedArgument,
-                 .missingArgument, .unusedValue, .assertionFailure, .custom,
-                 .fileNotFound, .fileTimedOut, .fileTypeMismatch,
-                 .fileParsingError, .circularImport, .importError:
+            case .unknownSymbol, .unknownMember, .invalidIndex, .unknownColor, .unknownFont,
+                 .typeMismatch, .forwardReference, .unexpectedArgument, .missingArgument,
+                 .unusedValue, .assertionFailure, .custom, .fileNotFound, .fileTimedOut,
+                 .fileTypeMismatch, .fileParsingError, .circularImport, .importError:
                 .evaluation
             }
         case .parserError, .lexerError, .unknownError:
@@ -125,11 +124,10 @@ public extension ProgramError {
                     return baseURL
                 }
                 return error.shapeFileURL(relativeTo: url)
-            case .unknownSymbol, .unknownMember, .invalidIndex, .unknownFont,
-                 .typeMismatch, .forwardReference, .unexpectedArgument,
-                 .missingArgument, .unusedValue, .assertionFailure, .custom,
-                 .fileNotFound, .fileTimedOut, .fileAccessRestricted,
-                 .fileTypeMismatch, .fileParsingError, .circularImport:
+            case .unknownSymbol, .unknownMember, .invalidIndex, .unknownColor, .unknownFont,
+                 .typeMismatch, .forwardReference, .unexpectedArgument, .missingArgument,
+                 .unusedValue, .assertionFailure, .custom, .fileNotFound, .fileTimedOut,
+                 .fileAccessRestricted, .fileTypeMismatch, .fileParsingError, .circularImport:
                 return baseURL
             }
         case .lexerError, .parserError, .unknownError:
@@ -144,11 +142,10 @@ public extension ProgramError {
             switch runtimeError.type {
             case let .importError(error, _, _):
                 error.underlyingError
-            case .unknownSymbol, .unknownMember, .invalidIndex, .unknownFont,
+            case .unknownSymbol, .unknownMember, .invalidIndex, .unknownColor, .unknownFont,
                  .typeMismatch, .forwardReference, .unexpectedArgument, .missingArgument,
                  .unusedValue, .assertionFailure, .custom, .fileNotFound, .fileTimedOut,
-                 .fileAccessRestricted, .fileTypeMismatch, .fileParsingError,
-                 .circularImport:
+                 .fileAccessRestricted, .fileTypeMismatch, .fileParsingError, .circularImport:
                 self
             }
         case .lexerError, .parserError, .unknownError:

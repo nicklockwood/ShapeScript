@@ -704,8 +704,16 @@ extension Value {
             case "false": return .boolean(false)
             default: return nil
             }
-        case (.string, .color):
-            return Color(svgColor: stringValue).map { .color($0) }
+        case let (.string(string), .color):
+            let name = string.trimmingCharacters(in: .whitespacesAndNewlines)
+            if let color = Color(svgColor: name) { return .color(color) }
+            if name.hasPrefix("#") || (!name.isEmpty && name.allSatisfy(\.isHexDigit)) {
+                let errorType = LexerErrorType.invalidColor(name)
+                throw RuntimeErrorType.custom(errorType.message, hint: errorType.hint)
+            }
+            // Only suggest names for name-like strings so texture paths can fall through to texture coercion.
+            guard name.allSatisfy({ $0.isLetter || $0.isWhitespace }) else { return nil }
+            throw RuntimeErrorType.unknownColor(name, options: Color.svgColorNames)
         case let (.texture(texture), .string) where texture?.name != nil:
             fallthrough
         case (.boolean, .string), (.number, .string), (.radians, .string),

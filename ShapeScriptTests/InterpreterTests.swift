@@ -2344,6 +2344,60 @@ final class InterpreterTests: XCTestCase {
         #endif
     }
 
+    func testBlankColorNameReportsSpecificError() throws {
+        for name in ["", " "] {
+            let argument = "\"\(name)\""
+            let source = "color \(argument)"
+            let range = try XCTUnwrap(source.range(of: argument))
+            XCTAssertThrowsError(try evaluate(parse(source), delegate: nil)) { error in
+                let error = error as? RuntimeError
+                XCTAssertEqual(error?.message, "Color name cannot be blank")
+                XCTAssertEqual(error?.range, range)
+                XCTAssertNil(error?.hint)
+            }
+        }
+    }
+
+    func testMalformedHexColorStringsUseLiteralDiagnostics() throws {
+        for (literal, strings) in [("#ff", ["ff", "#ff"]), ("#12345", ["12345", "#12345"]), ("#123Z", ["#123Z"])] {
+            let literalError: ProgramError
+            do {
+                _ = try parse("color \(literal)")
+                return XCTFail("Expected an invalid color literal")
+            } catch {
+                literalError = ProgramError(error)
+            }
+            for string in strings {
+                let argument = "\"\(string)\""
+                let source = "color \(argument)"
+                let range = try XCTUnwrap(source.range(of: argument))
+                XCTAssertThrowsError(try evaluate(parse(source), delegate: nil)) { error in
+                    let error = ProgramError(error)
+                    XCTAssertEqual(error.message, literalError.message)
+                    XCTAssertEqual(error.hint, literalError.hint)
+                    XCTAssertEqual(error.range, range)
+                }
+            }
+        }
+    }
+
+    func testMisspelledColorNamesSuggestKnownColors() throws {
+        for (command, name, hint) in [
+            ("color", "blu", "Did you mean 'blue'?"),
+            ("background", "gren", "Did you mean 'green', 'grey', or 'gray'?"),
+        ] {
+            let argument = "\"\(name)\""
+            let source = "\(command) \(argument)"
+            let range = try XCTUnwrap(source.range(of: argument))
+            XCTAssertThrowsError(try evaluate(parse(source), delegate: nil)) { error in
+                let error = error as? RuntimeError
+                XCTAssertEqual(error?.message, "Unknown color '\(name)'")
+                XCTAssertEqual(error?.hint, hint)
+                XCTAssertEqual(error?.range, range)
+            }
+        }
+    }
+
     func testSetBackgroundTextureWithNonExistentInterpolatedPath() throws {
         let program = """
         background "Nope" 1 ".jpg"

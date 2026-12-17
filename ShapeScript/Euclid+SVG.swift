@@ -2011,6 +2011,8 @@ private extension Path {
 }
 
 extension Color {
+    static let svgColorNames = svgNamedColors.keys.sorted()
+
     init?(svgColor: String, allowBareHex: Bool = true) {
         if let hex = Self.svgNamedColors[svgColor.lowercased()] {
             self.init(hexString: hex)

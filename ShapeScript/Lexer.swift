@@ -161,7 +161,7 @@ public extension LexerErrorType {
         case let .invalidNumber(digits):
             return "Invalid numeric literal '\(digits)'"
         case let .invalidColor(string):
-            return "Invalid color literal '#\(string)'"
+            return "Invalid color literal '\(string.first == "#" ? "" : "#")\(string)'"
         case let .unexpectedToken(token):
             guard token.count < 20, !token.contains("'") else {
                 return "Unexpected token"
