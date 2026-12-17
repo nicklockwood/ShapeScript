@@ -10,6 +10,8 @@ import AppKit
 import ShapeScript
 
 final class CLIInstallViewController: NSViewController {
+    static let windowSize = NSSize(width: 680, height: 465)
+
     private static let releaseURL = URL(
         string: "https://github.com/nicklockwood/ShapeScript/releases/tag/\(ShapeScript.version)"
     )!
@@ -20,16 +22,20 @@ final class CLIInstallViewController: NSViewController {
     """
     // swiftformat:enable wrap
 
-    private static let pathCommand = """
-    echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zprofile
-    """
+    private static let pathCommand = #"""
+    for profile in ~/.bash_profile ~/.bash_login ~/.profile; do [ -r "$profile" ] && break; done
+    [ -r "$profile" ] || profile=~/.bash_profile
+    printf '\n%s\n' 'export PATH="$HOME/.local/bin:$PATH"' |
+        tee -a "${ZDOTDIR:-$HOME}/.zprofile" "$profile" >/dev/null
+    export PATH="$HOME/.local/bin:$PATH"
+    """#
 
     private static let verifyCommand = """
     shapescript --version
     """
 
     override func loadView() {
-        let rootView = NSView(frame: NSRect(x: 0, y: 0, width: 680, height: 500))
+        let rootView = NSView(frame: NSRect(origin: .zero, size: Self.windowSize))
 
         let stackView = NSStackView()
         stackView.translatesAutoresizingMaskIntoConstraints = false
@@ -76,7 +82,7 @@ final class CLIInstallViewController: NSViewController {
             }()
         ))
         stackView.addArrangedSubview(commandSection(
-            title: "Add to PATH",
+            title: "Add to PATH for Bash and zsh",
             command: Self.pathCommand,
             buttonTitle: "Copy PATH Command"
         ))

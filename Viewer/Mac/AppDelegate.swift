@@ -53,7 +53,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     lazy var cliInstallWindowController: NSWindowController = makeWindowController(
         contentViewController: CLIInstallViewController(),
-        size: NSSize(width: 680, height: 395),
+        size: CLIInstallViewController.windowSize,
         title: nil,
         hidesTitle: true,
         extendsContentIntoTitleBar: true
