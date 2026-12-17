@@ -198,8 +198,8 @@ public final class Geometry: Hashable, @unchecked Sendable {
     private let meshLock: NSLock = .init()
     private var _builtMesh: CachedMesh?
 
-    /// The operands that contributed faces to the stored mesh and their ancestors within it.
-    private var surfaceOperandIDs = Set<ObjectIdentifier>()
+    /// The selection targets for faces in the stored mesh and their ancestors within it.
+    private var surfaceSelectionIDs = Set<ObjectIdentifier>()
 
     /// The locally stored mesh and its optional surface owner indices.
     /// Returns nil until the mesh has been built or loaded from the cache.
@@ -213,7 +213,7 @@ public final class Geometry: Hashable, @unchecked Sendable {
             let operands = newValue?.surfaceOwners.map { owners -> Set<ObjectIdentifier> in
                 let indices = Set(owners)
                 var result = Set<ObjectIdentifier>()
-                for (index, operand) in surfaceOperands.enumerated() where indices.contains(index) {
+                for (index, operand) in surfaceSelectionOperands.enumerated() where indices.contains(index) {
                     var node: Geometry? = operand
                     while let current = node, current !== self, result.insert(ObjectIdentifier(current)).inserted {
                         node = current.parent
@@ -224,7 +224,7 @@ public final class Geometry: Hashable, @unchecked Sendable {
             meshLock.lock()
             defer { meshLock.unlock() }
             _builtMesh = newValue
-            surfaceOperandIDs = operands
+            surfaceSelectionIDs = operands
             _associatedData = nil
         }
     }
@@ -634,14 +634,14 @@ public final class Geometry: Hashable, @unchecked Sendable {
 }
 
 public extension Geometry {
-    /// Whether this geometry or its operands contribute faces to a rendered container mesh.
+    /// Whether this geometry or its operands can be selected through faces of a rendered container mesh.
     var hasExposedSurface: Bool {
         let id = ObjectIdentifier(self)
         var ancestor = parent
         while let geometry = ancestor {
             if geometry.operation.tracksSurfaceOwners {
                 geometry.meshLock.lock()
-                let contains = geometry.surfaceOperandIDs.contains(id)
+                let contains = geometry.surfaceSelectionIDs.contains(id)
                 geometry.meshLock.unlock()
                 if contains, geometry.isRenderedInScene(focus: false) { return true }
             }
@@ -1253,6 +1253,21 @@ extension Geometry {
             if case .group = child.type { return child.surfaceOperands }
             guard child.type.tracksSurfaceOwners, !child.visibleChildren.isEmpty else { return [child] }
             return child.type.canOwnGeneratedFaces ? [child] + child.surfaceOperands : child.surfaceOperands
+        }
+    }
+
+    /// The selection target for each surface operand index. Cut faces select the base of a difference.
+    var surfaceSelectionOperands: [Geometry] {
+        surfaceOperands.map { operand in
+            var selection = operand
+            var branch = operand
+            while branch !== self, let parent = branch.parent {
+                if parent.type == .difference, let base = parent.children.first, branch !== base {
+                    selection = base
+                }
+                branch = parent
+            }
+            return selection
         }
     }
 

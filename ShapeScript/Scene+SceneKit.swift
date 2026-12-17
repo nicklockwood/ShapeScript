@@ -248,12 +248,12 @@ public extension Geometry {
         }
     }
 
-    /// The source operand of each SceneKit geometry element of a container mesh.
-    /// Use `SCNHitTestResult.geometryIndex` to look up the operand. Entries can be nil,
+    /// The selection target of each SceneKit geometry element of a container mesh.
+    /// Use `SCNHitTestResult.geometryIndex` to look up the target. Entries can be nil,
     /// and the array is empty when the rendered geometry has no ownership information.
     var scnSurfaceOwners: [Geometry?] {
         guard let indices = scnGeometry.surfaceOwnerIndices else { return [] }
-        let operands = surfaceOperands
+        let operands = surfaceSelectionOperands
         return indices.map { operands.indices.contains($0) ? operands[$0] : nil }
     }
 

@@ -212,7 +212,7 @@ final class SelectionTests: XCTestCase {
         XCTAssertTrue(hit.viewportSelection(root: root, after: sibling, focus: false) === nested)
     }
 
-    func testDifferenceOfUnionsPicksBothBaseAndCutSurfaces() throws {
+    func testDifferenceOfUnionsSelectsTheBaseOnCutSurfaces() throws {
         let scene = try Scene(csgString: """
         difference() {
             union() {
@@ -229,9 +229,10 @@ final class SelectionTests: XCTestCase {
         XCTAssertTrue(scene.build { false })
         let root = scene.geometry
         let difference = try XCTUnwrap(root.children.first?.children.first)
+        let base = try XCTUnwrap(difference.children.first)
         let operands = difference.surfaceOperands
         let built = try XCTUnwrap(difference.builtMesh)
-        XCTAssertEqual(operands.map(\.hasExposedSurface), [true, true, true, true, false])
+        XCTAssertEqual(operands.map(\.hasExposedSurface), [true, true, false, false, false])
         XCTAssertEqual(built.mesh.signedVolume, 48, accuracy: 1e-8)
         XCTAssertTrue(built.mesh.isWatertight)
         XCTAssertEqual(built.surfaceParts.dropFirst(2).map(\.mesh.bounds), [
@@ -241,20 +242,58 @@ final class SelectionTests: XCTestCase {
         scene.scnBuild(with: .default)
         let node = SCNNode(root)
         XCTAssertNotNil(node.childNodes.first)
-        for operand in operands.prefix(4) {
+        for operand in operands.prefix(2) {
             let element = try XCTUnwrap(difference.scnSurfaceOwners.firstIndex { $0 === operand })
             XCTAssertTrue(difference.selectionPath(at: element, root: root).first === operand)
             let hit = try XCTUnwrap(difference.selectionOwner(at: element))
-            let union = try XCTUnwrap(difference.children.first { operand.isDescendant(of: $0) })
             XCTAssertTrue(hit.viewportSelection(root: root, after: nil, focus: false) === difference)
-            XCTAssertTrue(hit.viewportSelection(root: root, after: difference, focus: false) === union)
-            XCTAssertTrue(hit.viewportSelection(root: root, after: union, focus: false) === operand)
+            XCTAssertTrue(hit.viewportSelection(root: root, after: difference, focus: false) === base)
+            XCTAssertTrue(hit.viewportSelection(root: root, after: base, focus: false) === operand)
             XCTAssertTrue(hit.viewportSelection(root: root, after: operand, focus: false) === difference)
             XCTAssertTrue(root.select(with: operand) === operand)
         }
+        let surfaceOwners = difference.scnSurfaceOwners
+        let cutElements = surfaceOwners.indices.filter { surfaceOwners[$0] === base }
+        XCTAssertEqual(cutElements.count, 2)
+        XCTAssertTrue(root.select(with: base) === base)
+        let highlighted = try XCTUnwrap(difference.scnNode?.geometry)
+        for element in cutElements {
+            let hit = try XCTUnwrap(difference.selectionOwner(at: element))
+            XCTAssertTrue(difference.selectionPath(at: element, root: root).first === base)
+            XCTAssertTrue(hit.viewportSelection(root: root, after: nil, focus: false) === difference)
+            XCTAssertTrue(hit.viewportSelection(root: root, after: difference, focus: false) === base)
+            XCTAssertTrue(hit.viewportSelection(root: root, after: base, focus: false) === difference)
+            XCTAssertFalse(highlighted.materials[element] === difference.scnGeometry.materials[element])
+        }
         XCTAssertTrue(operands[1].viewportSelection(root: root, after: operands[0], focus: false) === operands[1])
         XCTAssertTrue(operands[0].viewportSelection(root: root, after: operands[1], focus: false) === operands[0])
-        XCTAssertFalse(operands[4].isSelectableInSelectionMenu(focus: false))
+        XCTAssertTrue(operands.dropFirst(2).allSatisfy { !$0.isSelectableInSelectionMenu(focus: false) })
+    }
+
+    func testCutFacesSelectTheBaseThroughAnEnclosingUnion() throws {
+        let document = try document(for: """
+        union {
+            difference {
+                cube
+                sphere {
+                    size 0.75
+                    position 0.35 0 0
+                }
+            }
+            cube { position 3 0 0 }
+        }
+        """)
+        let root = document.geometry
+        XCTAssertTrue(root.build { false })
+        root.scnBuild(with: .default)
+        let union = try XCTUnwrap(root.children.first)
+        let difference = try XCTUnwrap(union.children.first)
+        let base = difference.children[0]
+        let cutter = difference.children[1]
+        XCTAssertEqual(union.scnSurfaceOwners.filter { $0 === base }.count, 2)
+        XCTAssertFalse(union.scnSurfaceOwners.contains { $0 === cutter })
+        XCTAssertTrue(base.hasExposedSurface)
+        XCTAssertFalse(cutter.isSelectableInSelectionMenu(focus: false))
     }
 
     private func document(for source: String) throws -> SelectionMockDocument {
@@ -411,7 +450,7 @@ final class SelectionTests: XCTestCase {
 
     func testBooleanMenusOnlyIncludeOperandsWithExposedFaces() throws {
         for (operation, expected) in [
-            ("difference", ["cube", "sphere"]), ("intersection", ["sphere"]),
+            ("difference", ["cube"]), ("intersection", ["sphere"]),
             ("xor", ["cube", "sphere"]), ("stencil", ["cube"]), ("hull", []),
         ] {
             let document = try document(for: "\(operation) { cube\nsphere { size 0.5 } }")

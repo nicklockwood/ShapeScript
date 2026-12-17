@@ -329,7 +329,7 @@ extension Geometry {
     }
 
     /// Returns the selection path for a hit on this geometry element.
-    /// If the element has a source operand, it comes first, followed by its ancestors in menu order.
+    /// If the element has a selection target, it comes first, followed by its ancestors in menu order.
     func selectionPath(at geometryIndex: Int, root: Geometry) -> [Geometry] {
         if let owner = selectionOwner(at: geometryIndex) {
             let path = owner.selectionMenuPath(root: root)

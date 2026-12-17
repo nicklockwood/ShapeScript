@@ -54,7 +54,7 @@ public struct RealityKitEntityDescriptor: @unchecked Sendable {
     let debug: Bool
     let options: Scene.OutputOptions
 
-    /// The source operand and its index when this descriptor represents part of a container mesh.
+    /// The selection target and source index when this descriptor represents part of a container mesh.
     var surfaceOwner: (index: Int, geometry: Geometry)?
 
     /// Whether the rendered mesh contains materials that need environment lighting.
@@ -265,7 +265,7 @@ private extension Geometry {
             return descriptors
         }
         if options.selectsSurfaceOperands, let builtMesh, builtMesh.surfaceOwners != nil, !builtMesh.mesh.isEmpty {
-            let operands = surfaceOperands
+            let operands = surfaceSelectionOperands
             let parts: [(owner: Int, mesh: Mesh)] = if options.wireframe {
                 builtMesh.surfaceEdges.map { part in
                     let width = options.wireframeLineWidth > 0 ? options.wireframeLineWidth : options.lineWidth / 2
