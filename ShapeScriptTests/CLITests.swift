@@ -671,6 +671,43 @@ final class CLITests: XCTestCase {
         }
     }
 
+    #if os(macOS)
+    func testSTLExportWithWritesRestrictedToOutputDirectory() throws {
+        let sandboxProfile = """
+        (version 1)
+        (allow default)
+        (deny file-write*)
+        (allow file-write* (subpath (param "OutputDirectory")) (literal "/dev/null"))
+        """
+        try withTemporaryShapeFile { directory, inputURL in
+            let arguments = ["export", inputURL.lastPathComponent, "--output", "output.stl"]
+            let result = try runExecutable(arguments, in: directory, sandboxProfile: sandboxProfile)
+            if result.output.contains("sandbox-exec: sandbox_apply: Operation not permitted") {
+                throw XCTSkip("This environment does not allow starting a sandboxed process.")
+            }
+            XCTAssertEqual(result.status, 0, result.failureMessage)
+
+            let outputURL = directory.appendingPathComponent("output.stl")
+            let original = try Data(contentsOf: outputURL)
+            XCTAssertNotNil(Mesh(stlData: original))
+            let fileManager = FileManager.default
+            let freshAttributes = try fileManager.attributesOfItem(atPath: outputURL.path)
+            try Data("previous output".utf8).write(to: outputURL)
+            try fileManager.setAttributes([.posixPermissions: 0o400], ofItemAtPath: outputURL.path)
+
+            let replacement = try runExecutable(arguments, in: directory, sandboxProfile: sandboxProfile)
+            XCTAssertEqual(replacement.status, 0, replacement.failureMessage)
+            XCTAssertEqual(try Data(contentsOf: outputURL), original)
+            let attributes = try fileManager.attributesOfItem(atPath: outputURL.path)
+            XCTAssertEqual(attributes[.posixPermissions] as? Int, freshAttributes[.posixPermissions] as? Int)
+            XCTAssertEqual(
+                try Set(FileManager.default.contentsOfDirectory(atPath: directory.path)),
+                [inputURL.lastPathComponent, outputURL.lastPathComponent]
+            )
+        }
+    }
+    #endif
+
     func testExportDefaultsToBMPWithImageDimensions() throws {
         for options in [["--width", "16"], ["--height", "12"], ["--width", "16", "--height", "12"]] {
             try withTemporaryShapeFile { directory, inputURL in
@@ -999,12 +1036,24 @@ private extension CLITests {
     func runExecutable(
         _ arguments: [String],
         in directory: URL? = nil,
-        disableCache: Bool = true
+        disableCache: Bool = true,
+        sandboxProfile: String? = nil
     ) throws -> ExecutableResult {
         let executableURL = try shapeScriptExecutableURL
+        let arguments = disableCache ? argumentsByDisablingCache(arguments) : arguments
         let process = Process()
-        process.executableURL = executableURL
-        process.arguments = disableCache ? argumentsByDisablingCache(arguments) : arguments
+        if let sandboxProfile, let directory {
+            let resolvedDirectory = try XCTUnwrap(realpath(directory.path, nil))
+            defer { free(resolvedDirectory) }
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/sandbox-exec")
+            process.arguments = [
+                "-D", "OutputDirectory=\(String(cString: resolvedDirectory))",
+                "-p", sandboxProfile, executableURL.path,
+            ] + arguments
+        } else {
+            process.executableURL = executableURL
+            process.arguments = arguments
+        }
         process.currentDirectoryURL = directory
 
         let outputPipe = Pipe()

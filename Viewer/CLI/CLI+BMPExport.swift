@@ -28,7 +28,7 @@ extension CLIRunner {
         )
 
         let image = bitmapData(renderedImage.pixels, width: renderedImage.width, height: renderedImage.height)
-        try image.write(to: url, options: .atomic)
+        try image.export(to: url)
     }
 }
 

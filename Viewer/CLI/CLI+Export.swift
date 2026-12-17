@@ -110,11 +110,11 @@ extension CLIRunner {
         switch url.pathExtension.lowercased() {
         case "stl":
             let stl = mesh.stlData(colorLookup: { ($0 as? Material)?.color })
-            try stl.write(to: url, options: .atomic)
+            try stl.export(to: url)
         case "stla":
             let name = geometry.name ?? url.deletingPathExtension().lastPathComponent
             let stl = mesh.stlString(name: name)
-            try stl.write(to: url, atomically: true, encoding: .utf8)
+            try Data(stl.utf8).export(to: url)
         case let ext:
             throw CLIError("Unsupported export file type '\(ext)'")
         }
