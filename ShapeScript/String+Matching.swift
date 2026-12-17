@@ -75,11 +75,3 @@ extension String {
         return dist[lhs.count][rhs.count]
     }
 }
-
-extension [String] {
-    var suggestionHint: String? {
-        guard !isEmpty else { return nil }
-        let options = map { "'\($0)'" }.joinedAsList(conjunction: "or")
-        return "Did you mean \(options)?"
-    }
-}

@@ -102,8 +102,8 @@ struct Enum: Hashable, Sendable {
             value.as(valueType)?.unpretransformed()
         }
         let matches = names.filter { $0 == name || (rawValue != nil && members[$0] == rawValue) }
-        if matches.isEmpty, name == "auto", names.contains("default") {
-            throw unknownCase("auto")
+        if matches.isEmpty, case let .string(name) = value {
+            throw RuntimeErrorType.unknownEnumValue(name, of: identity.name, options: stringSpellings(in: members))
         }
         if matches.count > 1 {
             let choices = matches.map { "'\(identity.name).\($0)'" }.joined(separator: ", ")
@@ -116,16 +116,31 @@ struct Enum: Hashable, Sendable {
         return matches.first.flatMap { member($0)?.value }
     }
 
+    private func stringSpellings(in members: [String: Value]) -> [String] {
+        guard valueType == .string else { return names }
+        let spellings = members.flatMap { name, value in
+            let rawValue = value.stringValue
+            return name == rawValue ? [name] : [name, rawValue]
+        }
+        return Dictionary(grouping: spellings, by: { $0 }).compactMap { spelling, occurrences in
+            occurrences.count == 1 ? spelling : nil
+        }
+    }
+
     func memberType(_ name: String) -> ValueType? {
         names.contains(name) ? caseType : nil
     }
 
     func matchingCaseNames(for pattern: Value) throws -> Set<String> {
         func caseName(_ value: Value) throws -> String? {
-            guard case let .enumCase(value)? = try value.as(caseType, in: nil)?.unpretransformed() else {
+            do {
+                guard case let .enumCase(value)? = try value.as(caseType, in: nil)?.unpretransformed() else {
+                    return nil
+                }
+                return value.name
+            } catch RuntimeErrorType.unknownEnumValue {
                 return nil
             }
-            return value.name
         }
 
         let pattern = pattern.unwrapped(recursive: true).unpretransformed()

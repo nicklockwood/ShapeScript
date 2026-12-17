@@ -59,7 +59,7 @@ public extension ProgramError {
             switch runtimeError.type {
             case .fileAccessRestricted:
                 .fileAccess
-            case .unknownSymbol, .unknownMember, .invalidIndex, .unknownColor, .unknownFont,
+            case .unknownSymbol, .unknownMember, .invalidIndex, .unknownColor, .unknownEnumValue, .unknownFont,
                  .typeMismatch, .forwardReference, .unexpectedArgument, .missingArgument,
                  .unusedValue, .assertionFailure, .custom, .fileNotFound, .fileTimedOut,
                  .fileTypeMismatch, .fileParsingError, .circularImport, .importError:
@@ -124,7 +124,7 @@ public extension ProgramError {
                     return baseURL
                 }
                 return error.shapeFileURL(relativeTo: url)
-            case .unknownSymbol, .unknownMember, .invalidIndex, .unknownColor, .unknownFont,
+            case .unknownSymbol, .unknownMember, .invalidIndex, .unknownColor, .unknownEnumValue, .unknownFont,
                  .typeMismatch, .forwardReference, .unexpectedArgument, .missingArgument,
                  .unusedValue, .assertionFailure, .custom, .fileNotFound, .fileTimedOut,
                  .fileAccessRestricted, .fileTypeMismatch, .fileParsingError, .circularImport:
@@ -142,7 +142,7 @@ public extension ProgramError {
             switch runtimeError.type {
             case let .importError(error, _, _):
                 error.underlyingError
-            case .unknownSymbol, .unknownMember, .invalidIndex, .unknownColor, .unknownFont,
+            case .unknownSymbol, .unknownMember, .invalidIndex, .unknownColor, .unknownEnumValue, .unknownFont,
                  .typeMismatch, .forwardReference, .unexpectedArgument, .missingArgument,
                  .unusedValue, .assertionFailure, .custom, .fileNotFound, .fileTimedOut,
                  .fileAccessRestricted, .fileTypeMismatch, .fileParsingError, .circularImport:
@@ -243,6 +243,15 @@ private func emojiSpacing(for string: some StringProtocol) -> Int {
 }
 
 extension [String] {
+    var quotedAlternatives: String {
+        map { "'\($0)'" }.joinedAsList(conjunction: "or")
+    }
+
+    var suggestionHint: String? {
+        guard !isEmpty else { return nil }
+        return "Did you mean \(quotedAlternatives)?"
+    }
+
     func joinedAsList(conjunction: String) -> String {
         guard let last else { return "" }
         if count == 1 { return last }

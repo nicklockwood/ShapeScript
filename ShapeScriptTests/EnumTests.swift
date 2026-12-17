@@ -40,6 +40,7 @@ final class EnumTests: XCTestCase {
             ("path { fillrule auto }", "auto"),
             ("path { fillrule windingRule.auto }", "auto"),
             (#"path { fillrule "auto" }"#, #""auto""#),
+            (#"path { fillrule " AUTO " }"#, #"" AUTO ""#),
             ("wrapmode auto", "auto"),
         ] {
             XCTAssertThrowsError(try evaluate(parse(source), delegate: nil), source) { error in
@@ -51,8 +52,26 @@ final class EnumTests: XCTestCase {
     }
 
     func testAutoDoesNotSuggestDefaultWhenTheEnumHasNoDefaultCase() throws {
-        XCTAssertThrowsError(try evaluate(parse("text { direction auto }"), delegate: nil)) { error in
-            XCTAssertNotEqual((error as? RuntimeError)?.suggestions, ["default"])
+        for source in ["text { direction auto }", #"text { direction "auto" }"#] {
+            XCTAssertThrowsError(try evaluate(parse(source), delegate: nil), source) { error in
+                XCTAssertFalse((error as? RuntimeError)?.suggestions.contains("default") ?? true, source)
+            }
+        }
+    }
+
+    func testEnumStringSuggestionOverridesCanMatchRawValues() throws {
+        let source = """
+        define profile enum {
+            rectangular "square"
+            rounded "soft"
+        }
+        define panel {
+            option shape profile.rectangular
+        }
+        panel { shape "rect" }
+        """
+        XCTAssertThrowsError(try evaluate(parse(source), delegate: nil)) { error in
+            XCTAssertEqual((error as? RuntimeError)?.hint, "Did you mean 'square'?")
         }
     }
 
@@ -251,6 +270,91 @@ final class EnumTests: XCTestCase {
         XCTAssertEqual(delegate.log, ["notFound", "satin", "notFound", "satin", "notFound", "satin"])
     }
 
+    func testUnmatchedEmptyEnumStringReportsSpecificError() throws {
+        let argument = #""""#
+        let source = "wrapmode \(argument)"
+        XCTAssertThrowsError(try evaluate(parse(source), delegate: nil)) { error in
+            let error = error as? RuntimeError
+            XCTAssertEqual(error?.message, "Enum value cannot be blank")
+            XCTAssertNil(error?.hint)
+            XCTAssertEqual(error.map { String(source[$0.range]) }, argument)
+        }
+    }
+
+    func testEnumStringsCanMatchBlankRawValues() throws {
+        let delegate = TestDelegate()
+        _ = try evaluate(parse("""
+        define finish enum {
+            uncoated ""
+            blank " "
+        }
+        define panel {
+            option surface finish.uncoated
+            print surface.name
+        }
+        panel { surface "" }
+        panel { surface " " }
+        """), delegate: delegate)
+        XCTAssertEqual(delegate.log, ["uncoated", "blank"])
+    }
+
+    func testMisspelledEnumStringsSuggestCaseNamesAndRawValues() throws {
+        for (input, hint) in [
+            ("northPnael", "Did you mean 'northPanel'?"),
+            ("walnu", "Did you mean 'walnut' or 'wallnut'?"),
+        ] {
+            let argument = "\"\(input)\""
+            let source = """
+            define finish enum {
+                northPanel "walnut"
+                southPanel "wallnut"
+            }
+            define panel {
+                option surface finish.northPanel
+            }
+            panel { surface \(argument) }
+            """
+            XCTAssertThrowsError(try evaluate(parse(source), delegate: nil)) { error in
+                let error = error as? RuntimeError
+                XCTAssertEqual(error?.message, "Unknown value '\(input)' for enum 'finish'")
+                XCTAssertEqual(error?.hint, hint)
+                XCTAssertEqual(error.map { String(source[$0.range]) }, argument)
+            }
+        }
+    }
+
+    func testMisspelledEnumStringDoesNotSuggestAmbiguousSpellings() throws {
+        let source = """
+        define finish enum {
+            matte "flat"
+            satin "matte"
+        }
+        define panel {
+            option surface finish.matte
+        }
+        panel { surface "matt" }
+        """
+        XCTAssertThrowsError(try evaluate(parse(source), delegate: nil)) { error in
+            let error = error as? RuntimeError
+            XCTAssertEqual(error?.message, "Unknown value 'matt' for enum 'finish'")
+            XCTAssertEqual(error?.hint, "Expected 'flat' or 'satin'.")
+        }
+    }
+
+    func testUnmatchedEnumStringListsValidValuesOnlyForShortLists() throws {
+        let cases: [(String, String?)] = [
+            (#"path { fillrule "xyz" }"#, "Expected 'default', 'evenOdd', or 'nonZero'."),
+            (#"wrapmode "xyz""#, nil),
+        ]
+        for (source, hint) in cases {
+            XCTAssertThrowsError(try evaluate(parse(source), delegate: nil), source) { error in
+                let error = error as? RuntimeError
+                XCTAssertEqual(error?.suggestions, [], source)
+                XCTAssertEqual(error?.hint, hint, source)
+            }
+        }
+    }
+
     func testCastingDetectsNameAndValueCollisionsBetweenDifferentCases() throws {
         let source = """
         define finish enum {
@@ -307,6 +411,18 @@ final class EnumTests: XCTestCase {
         panel { surface "matte" }
         """), delegate: delegate)
         XCTAssertEqual(delegate.log, ["matte"])
+    }
+
+    func testExhaustiveEnumSwitchSkipsUnmatchedStringPatterns() throws {
+        let delegate = TestDelegate()
+        _ = try evaluate(parse("""
+        define finish enum { matte }
+        switch finish.matte {
+        case "other" print "unexpected"
+        case "matte" print "matched"
+        }
+        """), delegate: delegate)
+        XCTAssertEqual(delegate.log, ["matched"])
     }
 
     func testEmptyTupleSelectsTheNoneCaseInAnEnumOption() throws {
@@ -554,6 +670,21 @@ final class EnumTests: XCTestCase {
         let delegate = TestDelegate()
         _ = try evaluate(program, options: ["surface": "finish.satin"], delegate: delegate, cache: nil)
         XCTAssertEqual(delegate.log, ["satin"])
+    }
+
+    func testTopLevelEnumOptionSuggestsACloseMatchForATypo() throws {
+        let program = try parse("option surface verticalAlignment.center")
+        XCTAssertThrowsError(try evaluate(
+            program,
+            options: ["surface": "cneter"],
+            delegate: nil,
+            cache: nil
+        )) { error in
+            let error = error as? RuntimeError
+            XCTAssertEqual(error?.message, "Unknown value 'cneter' for enum 'verticalAlignment'")
+            XCTAssertEqual(error?.hint, "Did you mean 'center'?")
+            XCTAssertEqual(error.map { String(program.source[$0.range]) }, "surface")
+        }
     }
 
     func testTopLevelEnumOptionAcceptsNamesAndRawValues() throws {
