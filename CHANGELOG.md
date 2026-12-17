@@ -1,5 +1,29 @@
 # Change Log
 
+## [1.13.0](https://github.com/nicklockwood/ShapeScript/releases/tag/1.13.0) (2026-12-17)
+
+- Added support for laying out text along a path
+- Added inline text styling with color, font, size, and offset
+- Added horizontal and vertical text alignment and direction
+- Added bold and italic font styles, generic font families, and font fallbacks
+- SVG imports now honor text length and text path stretching
+- Added per-point curve detail and a `fillrule` option for paths
+- Added tapered extrusions and partial lathe sweeps
+- Added offsets for text, extrusions, and lathes
+- Added an explicit `alignment` option for path extrusions
+- Added `wrapmode` for controlling texture wrapping
+- Added a `projection` option for orthographic and perspective cameras
+- Added enums with named cases and optional values
+- Switch cases can return inline values, and enum switches check for missing cases
+- Added `none` keyword for clearing optional values
+- Added `infinity` keyword and `isFinite` member for working with nonfinite numeric values
+- Improved typo suggestions for colors, enum values, and aliases
+- Version warnings now stay visible when a script fails
+- Tap/click to cycle through selected shapes no longer includes invisible/subtracted shapes
+- Mesh repair adds backfaces to consistently wound open surfaces, preserving visible openings
+- Fixed CLI export when write access is limited to destination directory due to sandboxing
+- Replaced vendored dependencies with Swift packages and bumped Euclid to 0.10.13
+
 ## [1.12.9](https://github.com/nicklockwood/ShapeScript/releases/tag/1.12.9) (2026-12-10)
 
 - Fixed reported error locations in imported functions and recursive blocks

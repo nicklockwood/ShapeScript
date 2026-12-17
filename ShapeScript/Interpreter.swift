@@ -11,7 +11,7 @@ import Foundation
 
 // MARK: Public interface
 
-public let version: SemanticVersion = "1.12.9"
+public let version: SemanticVersion = "1.13.0"
 
 public func evaluate(
     _ program: Program,
