@@ -59,7 +59,7 @@ public extension ProgramError {
             switch runtimeError.type {
             case .fileAccessRestricted:
                 .fileAccess
-            case .unknownSymbol, .unknownMember, .invalidIndex, .unknownColor, .unknownEnumValue, .unknownFont,
+            case .unknownSymbol, .unknownMember, .invalidIndex, .unknownValue,
                  .typeMismatch, .forwardReference, .unexpectedArgument, .missingArgument,
                  .unusedValue, .assertionFailure, .custom, .fileNotFound, .fileTimedOut,
                  .fileTypeMismatch, .fileParsingError, .circularImport, .importError:
@@ -124,7 +124,7 @@ public extension ProgramError {
                     return baseURL
                 }
                 return error.shapeFileURL(relativeTo: url)
-            case .unknownSymbol, .unknownMember, .invalidIndex, .unknownColor, .unknownEnumValue, .unknownFont,
+            case .unknownSymbol, .unknownMember, .invalidIndex, .unknownValue,
                  .typeMismatch, .forwardReference, .unexpectedArgument, .missingArgument,
                  .unusedValue, .assertionFailure, .custom, .fileNotFound, .fileTimedOut,
                  .fileAccessRestricted, .fileTypeMismatch, .fileParsingError, .circularImport:
@@ -142,7 +142,7 @@ public extension ProgramError {
             switch runtimeError.type {
             case let .importError(error, _, _):
                 error.underlyingError
-            case .unknownSymbol, .unknownMember, .invalidIndex, .unknownColor, .unknownEnumValue, .unknownFont,
+            case .unknownSymbol, .unknownMember, .invalidIndex, .unknownValue,
                  .typeMismatch, .forwardReference, .unexpectedArgument, .missingArgument,
                  .unusedValue, .assertionFailure, .custom, .fileNotFound, .fileTimedOut,
                  .fileAccessRestricted, .fileTypeMismatch, .fileParsingError, .circularImport:

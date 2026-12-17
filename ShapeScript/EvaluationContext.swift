@@ -591,7 +591,7 @@ extension EvaluationContext {
         }
         #if canImport(CoreGraphics) && canImport(CoreText)
         guard !name.isEmpty else {
-            throw RuntimeErrorType.unknownFont(name, options: fontNames)
+            throw RuntimeErrorType.unknownValue(name, name: "font", options: fontNames)
         }
         for family in CTFont.familyNames(in: name) {
             if family != name, let font = try matchingFont(family, at: location) {

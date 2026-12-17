@@ -713,7 +713,7 @@ extension Value {
             }
             // Only suggest names for name-like strings so texture paths can fall through to texture coercion.
             guard name.allSatisfy({ $0.isLetter || $0.isWhitespace }) else { return nil }
-            throw RuntimeErrorType.unknownColor(name, options: Color.svgColorNames)
+            throw RuntimeErrorType.unknownValue(name, name: "color", options: Color.svgColorNames)
         case let (.texture(texture), .string) where texture?.name != nil:
             fallthrough
         case (.boolean, .string), (.number, .string), (.radians, .string),

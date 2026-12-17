@@ -103,7 +103,7 @@ struct Enum: Hashable, Sendable {
         }
         let matches = names.filter { $0 == name || (rawValue != nil && members[$0] == rawValue) }
         if matches.isEmpty, case let .string(name) = value {
-            throw RuntimeErrorType.unknownEnumValue(name, of: identity.name, options: stringSpellings(in: members))
+            throw RuntimeErrorType.unknownValue(name, name: identity.name, options: stringSpellings(in: members))
         }
         if matches.count > 1 {
             let choices = matches.map { "'\(identity.name).\($0)'" }.joined(separator: ", ")
@@ -138,7 +138,7 @@ struct Enum: Hashable, Sendable {
                     return nil
                 }
                 return value.name
-            } catch RuntimeErrorType.unknownEnumValue {
+            } catch RuntimeErrorType.unknownValue {
                 return nil
             }
         }

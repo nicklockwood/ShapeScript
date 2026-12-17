@@ -816,7 +816,7 @@ final class TypesystemTests: XCTestCase {
         let context = EvaluationContext(source: "", delegate: nil)
         XCTAssertThrowsError(try program.evaluate(in: context)) { error in
             let error = try? XCTUnwrap(error as? RuntimeError)
-            guard case .unknownFont("", options: _)? = error?.type else {
+            guard case .unknownValue("", name: "font", options: _)? = error?.type else {
                 return XCTFail("Expected a blank font error")
             }
             XCTAssertEqual(error?.range, range)

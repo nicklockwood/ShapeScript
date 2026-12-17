@@ -2351,7 +2351,7 @@ final class InterpreterTests: XCTestCase {
             let range = try XCTUnwrap(source.range(of: argument))
             XCTAssertThrowsError(try evaluate(parse(source), delegate: nil)) { error in
                 let error = error as? RuntimeError
-                XCTAssertEqual(error?.message, "Color name cannot be blank")
+                XCTAssertEqual(error?.message, "Color value cannot be blank")
                 XCTAssertEqual(error?.range, range)
                 XCTAssertNil(error?.hint)
             }
@@ -2391,7 +2391,7 @@ final class InterpreterTests: XCTestCase {
             let range = try XCTUnwrap(source.range(of: argument))
             XCTAssertThrowsError(try evaluate(parse(source), delegate: nil)) { error in
                 let error = error as? RuntimeError
-                XCTAssertEqual(error?.message, "Unknown color '\(name)'")
+                XCTAssertEqual(error?.message, "Unknown color value '\(name)'")
                 XCTAssertEqual(error?.hint, hint)
                 XCTAssertEqual(error?.range, range)
             }
@@ -2605,9 +2605,9 @@ final class InterpreterTests: XCTestCase {
         let context = EvaluationContext(source: program.source, delegate: nil)
         XCTAssertThrowsError(try program.evaluate(in: context)) { error in
             let error = try? XCTUnwrap(error as? RuntimeError)
-            XCTAssertEqual(error?.message, "Font name cannot be blank")
+            XCTAssertEqual(error?.message, "Font value cannot be blank")
             XCTAssertEqual(error?.range, range)
-            guard case .unknownFont("", options: _)? = error?.type else {
+            guard case .unknownValue("", name: "font", options: _)? = error?.type else {
                 XCTFail()
                 return
             }
@@ -2623,9 +2623,9 @@ final class InterpreterTests: XCTestCase {
         let context = EvaluationContext(source: program.source, delegate: nil)
         XCTAssertThrowsError(try program.evaluate(in: context)) { error in
             let error = try? XCTUnwrap(error as? RuntimeError)
-            XCTAssertEqual(error?.message, "Font name cannot be blank")
+            XCTAssertEqual(error?.message, "Font value cannot be blank")
             XCTAssertEqual(error?.range, range)
-            guard case .unknownFont("", options: _)? = error?.type else {
+            guard case .unknownValue("", name: "font", options: _)? = error?.type else {
                 XCTFail()
                 return
             }

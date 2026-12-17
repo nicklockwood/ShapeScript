@@ -275,7 +275,7 @@ final class EnumTests: XCTestCase {
         let source = "wrapmode \(argument)"
         XCTAssertThrowsError(try evaluate(parse(source), delegate: nil)) { error in
             let error = error as? RuntimeError
-            XCTAssertEqual(error?.message, "Enum value cannot be blank")
+            XCTAssertEqual(error?.message, "TextureWrap value cannot be blank")
             XCTAssertNil(error?.hint)
             XCTAssertEqual(error.map { String(source[$0.range]) }, argument)
         }
@@ -316,7 +316,7 @@ final class EnumTests: XCTestCase {
             """
             XCTAssertThrowsError(try evaluate(parse(source), delegate: nil)) { error in
                 let error = error as? RuntimeError
-                XCTAssertEqual(error?.message, "Unknown value '\(input)' for enum 'finish'")
+                XCTAssertEqual(error?.message, "Unknown finish value '\(input)'")
                 XCTAssertEqual(error?.hint, hint)
                 XCTAssertEqual(error.map { String(source[$0.range]) }, argument)
             }
@@ -336,7 +336,7 @@ final class EnumTests: XCTestCase {
         """
         XCTAssertThrowsError(try evaluate(parse(source), delegate: nil)) { error in
             let error = error as? RuntimeError
-            XCTAssertEqual(error?.message, "Unknown value 'matt' for enum 'finish'")
+            XCTAssertEqual(error?.message, "Unknown finish value 'matt'")
             XCTAssertEqual(error?.hint, "Expected 'flat' or 'satin'.")
         }
     }
@@ -681,7 +681,7 @@ final class EnumTests: XCTestCase {
             cache: nil
         )) { error in
             let error = error as? RuntimeError
-            XCTAssertEqual(error?.message, "Unknown value 'cneter' for enum 'verticalAlignment'")
+            XCTAssertEqual(error?.message, "Unknown verticalAlignment value 'cneter'")
             XCTAssertEqual(error?.hint, "Did you mean 'center'?")
             XCTAssertEqual(error.map { String(program.source[$0.range]) }, "surface")
         }

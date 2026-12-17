@@ -103,9 +103,7 @@ public enum RuntimeErrorType: Error, Equatable {
     case unknownSymbol(String, options: [String])
     case unknownMember(String, of: String, options: [String])
     case invalidIndex(Double, range: Range<Int>)
-    case unknownColor(String, options: [String])
-    case unknownEnumValue(String, of: String, options: [String])
-    case unknownFont(String, options: [String])
+    case unknownValue(String, name: String, options: [String])
     case typeMismatch(for: String, index: Int = -1, expected: String, got: String)
     case forwardReference(String)
     case unexpectedArgument(for: String, max: Int)
@@ -144,12 +142,11 @@ public extension RuntimeErrorType {
             return "Member '\(name)' not found in \(type)"
         case let .invalidIndex(index, _):
             return "Index \(index.logDescription) out of bounds"
-        case let .unknownColor(name, _):
-            return name.isEmpty ? "Color name cannot be blank" : "Unknown color '\(name)'"
-        case let .unknownEnumValue(value, name, _):
-            return value.isEmpty ? "Enum value cannot be blank" : "Unknown value '\(value)' for enum '\(name)'"
-        case let .unknownFont(name, _):
-            return name.isEmpty ? "Font name cannot be blank" : "Unknown font '\(name)'"
+        case let .unknownValue(value, name, _):
+            if value.isEmpty {
+                return "\(name.prefix(1).uppercased())\(name.dropFirst()) value cannot be blank"
+            }
+            return "Unknown \(name) value '\(value)'"
         case .typeMismatch:
             return "Type mismatch"
         case .forwardReference:
@@ -197,14 +194,12 @@ public extension RuntimeErrorType {
             if Symbols.all[name] != nil { return [] }
             let ordinals = !name.isOrdinal && options.contains { $0.isOrdinal } ? String.ordinals : []
             return name.bestMatches(in: options + ordinals)
-        case let .unknownEnumValue(name, _, options):
-            let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
-            if let alternative = Self.suggestedAlternative(for: name, where: options.contains) {
+        case let .unknownValue(value, _, options):
+            let value = value.trimmingCharacters(in: .whitespacesAndNewlines)
+            if let alternative = Self.suggestedAlternative(for: value, where: options.contains) {
                 return [alternative]
             }
-            return name.bestMatches(in: options)
-        case let .unknownColor(name, options), let .unknownFont(name, options):
-            return name.trimmingCharacters(in: .whitespacesAndNewlines).bestMatches(in: options)
+            return value.bestMatches(in: options)
         case .typeMismatch,
              .forwardReference,
              .unexpectedArgument,
@@ -278,7 +273,7 @@ public extension RuntimeErrorType {
             return range.upperBound == 0 ?
                 "Tuple is empty." :
                 "Valid range is \(range.lowerBound) to \(range.upperBound - 1)."
-        case let .unknownEnumValue(_, _, options), let .unknownColor(_, options), let .unknownFont(_, options):
+        case let .unknownValue(_, _, options):
             let expected = (1 ... 3).contains(options.count) ? options.sorted().quotedAlternatives : nil
             return suggestions.suggestionHint ?? expected.map { "Expected \($0)." }
         case let .typeMismatch(for: name, index: i, expected: type, got: got):
@@ -372,9 +367,7 @@ public extension RuntimeError {
              .unknownSymbol,
              .unknownMember,
              .invalidIndex,
-             .unknownColor,
-             .unknownEnumValue,
-             .unknownFont:
+             .unknownValue:
             nil
         }
     }
@@ -1805,7 +1798,10 @@ private func coerceOptionValue(
             return coercedValue
         }
     } catch let error as RuntimeError {
-        guard case .unknownEnumValue = error.type else { throw error }
+        guard case let .unknownValue(_, name, _) = error.type, type.contains(where: {
+            if case let .enumCase(enumeration) = $0 { return enumeration.identity.name == name }
+            return false
+        }) else { throw error }
         enumMismatch = error
     }
     if case let .string(source) = value {
