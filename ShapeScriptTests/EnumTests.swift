@@ -52,7 +52,7 @@ final class EnumTests: XCTestCase {
 
     func testAutoDoesNotSuggestDefaultWhenTheEnumHasNoDefaultCase() throws {
         XCTAssertThrowsError(try evaluate(parse("text { direction auto }"), delegate: nil)) { error in
-            XCTAssertNotEqual((error as? RuntimeError)?.suggestion, "default")
+            XCTAssertNotEqual((error as? RuntimeError)?.suggestions, ["default"])
         }
     }
 

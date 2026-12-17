@@ -28,4 +28,13 @@ final class StringMatchingTests: XCTestCase {
         XCTAssertEqual("".editDistance(from: "foo"), 3)
         XCTAssertEqual("".editDistance(from: ""), 0)
     }
+
+    func testBestMatchesKeepsOnlyCloseDistinctMatches() {
+        let options = ["plate", "plate", "plan", "plant", "plats", "planet"]
+        let expected = ["plate", "plats", "plan"]
+        XCTAssertEqual("plat".bestMatches(in: options), expected)
+        XCTAssertEqual("plat".bestMatches(in: Array(options.reversed())), expected)
+        XCTAssertEqual("COLor".bestMatches(in: ["colour", "color"]), ["color"])
+        XCTAssertEqual("blu".bestMatches(in: ["black", "brown"]), [])
+    }
 }

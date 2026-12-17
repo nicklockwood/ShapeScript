@@ -211,10 +211,7 @@ public extension ProgramError {
     }
 
     /// Returns the source line where the error occurred, with the error itself underlined.
-    func annotatedErrorLine(
-        with source: String,
-        includingIndent: Bool = false
-    ) -> String? {
+    func annotatedErrorLine(with source: String, includingIndent: Bool = false) -> String? {
         guard let (line, range) = errorLineAndRange(
             with: source,
             includingIndent: includingIndent

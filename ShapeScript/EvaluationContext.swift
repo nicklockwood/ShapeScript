@@ -933,7 +933,7 @@ extension EvaluationContext {
             )
         } catch let error as SVGImportError {
             if case let .missingElement(id, options) = error {
-                let hint = id.bestMatches(in: options).first.map { "Did you mean '#\($0)'?" }
+                let hint = id.bestMatches(in: options).map { "#\($0)" }.suggestionHint
                 throw RuntimeErrorType.custom("\(error.message) in file '\(url.lastPathComponent)'", hint: hint)
             }
             if case let .invalidDocument(message, hint, line, column) = error,
@@ -982,7 +982,7 @@ extension EvaluationContext {
     private func selectGeometry(named name: String, in roots: [Geometry], fileURL: URL) throws -> Geometry {
         let (matches, names) = try Geometry.findNamedElements(name, in: roots, isCancelled: isCancelled)
         guard let selected = matches.first else {
-            let hint = name.bestMatches(in: names.sorted()).first.map { "Did you mean '#\($0)'?" }
+            let hint = name.bestMatches(in: names.sorted()).map { "#\($0)" }.suggestionHint
             throw RuntimeErrorType.custom(
                 "Geometry '#\(name)' not found in file '\(fileURL.lastPathComponent)'", hint: hint
             )

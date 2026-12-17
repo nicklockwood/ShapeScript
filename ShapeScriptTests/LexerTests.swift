@@ -327,7 +327,7 @@ final class LexerTests: XCTestCase {
         let range = try XCTUnwrap(input.range(of: "\\r"))
         XCTAssertThrowsError(try tokenize(input)) { error in
             let error = try? XCTUnwrap(error as? LexerError)
-            XCTAssertEqual(error?.suggestion, "\\n")
+            XCTAssertEqual(error?.suggestions, ["\\n"])
             XCTAssertEqual(error, LexerError(.invalidEscapeSequence("\\r"), at: range))
         }
     }
@@ -339,7 +339,7 @@ final class LexerTests: XCTestCase {
         let range = try XCTUnwrap(input.range(of: "\"\""))
         XCTAssertThrowsError(try tokenize(input)) { error in
             let error = try? XCTUnwrap(error as? LexerError)
-            XCTAssertEqual(error?.suggestion, "\\\"")
+            XCTAssertEqual(error?.suggestions, ["\\\""])
             XCTAssertEqual(error, LexerError(.invalidEscapeSequence("\"\""), at: range))
         }
     }
@@ -507,7 +507,7 @@ final class LexerTests: XCTestCase {
         let input = "print true == false"
         XCTAssertThrowsError(try tokenize(input)) { error in
             let error = try? XCTUnwrap(error as? LexerError)
-            XCTAssertEqual(error?.suggestion, "=")
+            XCTAssertEqual(error?.suggestions, ["="])
             XCTAssertEqual(error?.type, .unexpectedToken("=="))
         }
     }
@@ -516,7 +516,7 @@ final class LexerTests: XCTestCase {
         let input = "print true != false"
         XCTAssertThrowsError(try tokenize(input)) { error in
             let error = try? XCTUnwrap(error as? LexerError)
-            XCTAssertEqual(error?.suggestion, "<>")
+            XCTAssertEqual(error?.suggestions, ["<>"])
             XCTAssertEqual(error?.type, .unexpectedToken("!="))
         }
     }
@@ -525,7 +525,7 @@ final class LexerTests: XCTestCase {
         let input = "print 3 => 1"
         XCTAssertThrowsError(try tokenize(input)) { error in
             let error = try? XCTUnwrap(error as? LexerError)
-            XCTAssertEqual(error?.suggestion, ">=")
+            XCTAssertEqual(error?.suggestions, [">="])
             XCTAssertEqual(error?.type, .unexpectedToken("=>"))
         }
     }
@@ -534,7 +534,7 @@ final class LexerTests: XCTestCase {
         let input = "print true && false"
         XCTAssertThrowsError(try tokenize(input)) { error in
             let error = try? XCTUnwrap(error as? LexerError)
-            XCTAssertEqual(error?.suggestion, "and")
+            XCTAssertEqual(error?.suggestions, ["and"])
         }
     }
 
@@ -542,7 +542,7 @@ final class LexerTests: XCTestCase {
         let input = "print true || false"
         XCTAssertThrowsError(try tokenize(input)) { error in
             let error = try? XCTUnwrap(error as? LexerError)
-            XCTAssertEqual(error?.suggestion, "or")
+            XCTAssertEqual(error?.suggestions, ["or"])
             XCTAssertEqual(error?.type, .unexpectedToken("||"))
         }
     }
@@ -551,7 +551,7 @@ final class LexerTests: XCTestCase {
         let input = "print !(true || false)"
         XCTAssertThrowsError(try tokenize(input)) { error in
             let error = try? XCTUnwrap(error as? LexerError)
-            XCTAssertEqual(error?.suggestion, "not")
+            XCTAssertEqual(error?.suggestions, ["not"])
             XCTAssertEqual(error?.type, .unexpectedToken("!"))
         }
     }

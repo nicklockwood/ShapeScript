@@ -130,9 +130,9 @@ public struct RuntimeError: Error, Equatable {
     }
 }
 
-public extension RuntimeError {
+public extension RuntimeErrorType {
     var message: String {
-        switch type {
+        switch self {
         case let .unknownSymbol(name, _):
             if Keyword(rawValue: name) == nil, Symbols.all[name] == nil, name != "option" {
                 return "Unknown symbol '\(name)'"
@@ -182,18 +182,17 @@ public extension RuntimeError {
         }
     }
 
-    var suggestion: String? {
-        switch type {
+    var suggestions: [String] {
+        switch self {
         case let .unknownSymbol(name, options), let .unknownMember(name, _, options):
             let alternative = Self.alternatives[name.lowercased()]?
                 .first(where: { options.contains($0) || Keyword(rawValue: $0) != nil })
-            if Symbols.all[name] != nil {
-                return alternative
-            }
+            if let alternative { return [alternative] }
+            if Symbols.all[name] != nil { return [] }
             let ordinals = !name.isOrdinal && options.contains { $0.isOrdinal } ? String.ordinals : []
-            return alternative ?? name.bestMatches(in: options + ordinals).first
+            return name.bestMatches(in: options + ordinals)
         case let .unknownFont(name, options):
-            return name.bestMatches(in: options).first
+            return name.trimmingCharacters(in: .whitespacesAndNewlines).bestMatches(in: options)
         case .typeMismatch,
              .forwardReference,
              .unexpectedArgument,
@@ -209,7 +208,7 @@ public extension RuntimeError {
              .fileParsingError,
              .circularImport,
              .importError:
-            return nil
+            return []
         }
     }
 
@@ -241,7 +240,7 @@ public extension RuntimeError {
             }
             return "\(message)."
         }
-        switch type {
+        switch self {
         case let .unknownSymbol(name, _):
             var hint = ""
             if let symbol = Symbols.all[name] {
@@ -249,8 +248,8 @@ public extension RuntimeError {
             } else if Keyword(rawValue: name) != nil || name == "option" {
                 hint = "The '\(name)' command is not available in this context."
             }
-            if let suggestion {
-                hint += (hint.isEmpty ? "" : " ") + "Did you mean '\(suggestion)'?"
+            if let suggestionHint = suggestions.suggestionHint {
+                hint += (hint.isEmpty ? "" : " ") + suggestionHint
             }
             return hint
         case let .unknownMember(name, of: _, options: options):
@@ -262,16 +261,13 @@ public extension RuntimeError {
                     return "Valid range is 'first' to '\(String.ordinals[i])'."
                 }
             }
-            return suggestion.map { "Did you mean '\($0)'?" }
+            return suggestions.suggestionHint
         case let .invalidIndex(_, range: range):
             return range.upperBound == 0 ?
                 "Tuple is empty." :
                 "Valid range is \(range.lowerBound) to \(range.upperBound - 1)."
         case .unknownFont:
-            if let suggestion {
-                return "Did you mean '\(suggestion)'?"
-            }
-            return ""
+            return suggestions.suggestionHint
         case let .typeMismatch(for: name, index: i, expected: type, got: got):
             let description: String = if InfixOperator(rawValue: name) != nil, (0 ... 1).contains(i) {
                 "\(i == 0 ? "left" : "right") operand for '\(name)'"
@@ -332,6 +328,15 @@ public extension RuntimeError {
             return error.hint
         }
     }
+}
+
+public extension RuntimeError {
+    var message: String { type.message }
+    var suggestions: [String] { type.suggestions }
+    var hint: String? { type.hint }
+
+    @available(*, deprecated, message: "Use suggestions instead")
+    var suggestion: String? { type.suggestions.first }
 
     var accessErrorURL: URL? {
         switch type {
@@ -920,7 +925,7 @@ extension RuntimeErrorType {
     }
 }
 
-private extension RuntimeError {
+private extension RuntimeErrorType {
     static let alternatives: [String: [String]] = [
         "box": ["cube"],
         "rect": ["square"],
@@ -1025,7 +1030,7 @@ private extension RuntimeError {
         "bump": ["normals"],
         "bumpmap": ["normals"],
         "offset": ["inset"],
-    ].merging(ParserError.alternatives.mapValues { [$0] }) { $1 }
+    ].merging(ParserErrorType.alternatives.mapValues { [$0] }) { $1 }
 
     static let osName: String = {
         #if os(macOS) || targetEnvironment(macCatalyst)

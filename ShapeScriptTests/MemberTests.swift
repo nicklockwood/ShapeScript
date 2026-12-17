@@ -349,7 +349,7 @@ final class MemberTests: XCTestCase {
         XCTAssertThrowsError(try evaluate(parse(program), delegate: nil)) { error in
             let error = try? XCTUnwrap(error as? RuntimeError)
             XCTAssertEqual(error?.message, "Member 'red' not found in list of numbers")
-            XCTAssertNotEqual(error?.suggestion, "red")
+            XCTAssertNotEqual(error?.suggestions.first, "red")
         }
     }
 
@@ -358,7 +358,7 @@ final class MemberTests: XCTestCase {
         XCTAssertThrowsError(try evaluate(parse(program), delegate: nil)) { error in
             let error = try? XCTUnwrap(error as? RuntimeError)
             XCTAssertEqual(error?.message, "Member 'blue' not found in empty tuple")
-            XCTAssertNotEqual(error?.suggestion, "blue")
+            XCTAssertNotEqual(error?.suggestions.first, "blue")
         }
     }
 
@@ -405,7 +405,7 @@ final class MemberTests: XCTestCase {
         XCTAssertThrowsError(try evaluate(parse(program), delegate: nil)) { error in
             let error = try? XCTUnwrap(error as? RuntimeError)
             XCTAssertEqual(error?.message, "Member 'size' not found in cube")
-            XCTAssertEqual(error?.suggestion, "bounds")
+            XCTAssertEqual(error?.suggestions, ["bounds"])
             XCTAssertEqual(error?.hint, "Did you mean 'bounds'?")
         }
     }

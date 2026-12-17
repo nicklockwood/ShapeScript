@@ -1164,7 +1164,7 @@ final class InterpreterTests: XCTestCase {
                 XCTFail()
                 return
             }
-            XCTAssertNotEqual(error?.suggestion, "option")
+            XCTAssertNotEqual(error?.suggestions, ["option"])
         }
     }
 
@@ -1181,7 +1181,7 @@ final class InterpreterTests: XCTestCase {
                 XCTFail()
                 return
             }
-            XCTAssertEqual(error?.suggestion, "option")
+            XCTAssertEqual(error?.suggestions, ["option"])
         }
     }
 
@@ -1195,7 +1195,7 @@ final class InterpreterTests: XCTestCase {
                 XCTFail()
                 return
             }
-            XCTAssertEqual(error?.suggestion, "along")
+            XCTAssertEqual(error?.suggestions.first, "along")
         }
     }
 
@@ -1212,7 +1212,7 @@ final class InterpreterTests: XCTestCase {
                 XCTFail()
                 return
             }
-            XCTAssertEqual(error?.suggestion, "bar")
+            XCTAssertEqual(error?.suggestions, ["bar"])
         }
     }
 
@@ -1227,7 +1227,7 @@ final class InterpreterTests: XCTestCase {
                 XCTFail()
                 return
             }
-            XCTAssertNil(error?.suggestion)
+            XCTAssertEqual(error?.suggestions, [])
         }
     }
 
@@ -1237,7 +1237,7 @@ final class InterpreterTests: XCTestCase {
             .unknownSymbol("roundedrectangle", options: ["roundrect"]),
             at: source.startIndex ..< source.endIndex
         )
-        XCTAssertEqual(error.suggestion, "roundrect")
+        XCTAssertEqual(error.suggestions, ["roundrect"])
         XCTAssertEqual(error.hint, "Did you mean 'roundrect'?")
     }
 
@@ -1247,7 +1247,7 @@ final class InterpreterTests: XCTestCase {
             .unknownSymbol("align", options: ["axisAligned", "alignment"]),
             at: source.startIndex ..< source.endIndex
         )
-        XCTAssertEqual(error.suggestion, "alignment")
+        XCTAssertEqual(error.suggestions, ["alignment"])
     }
 
     func testCommonCamelCaseSynonymAlternatives() {
@@ -1256,19 +1256,19 @@ final class InterpreterTests: XCTestCase {
             .unknownSymbol("lineSpacing", options: ["linespacing"]),
             at: source.startIndex ..< source.endIndex
         )
-        XCTAssertEqual(error.suggestion, "linespacing")
+        XCTAssertEqual(error.suggestions, ["linespacing"])
     }
 
     func testSpellingSuggestionsIncludeAvailableAliases() {
-        for (source, typo, expected) in [
-            ("mitrelimit 2", "mitrelimit", "mitreLimit"),
-            ("print mitrelimit", "mitrelimit", "mitreLimit"),
-            ("miterlimit 2", "miterlimit", "miterLimit"),
-            ("colou red", "colou", "colour"),
+        for (source, typo, hint) in [
+            ("mitrelimit 2", "mitrelimit", "Did you mean 'mitreLimit'?"),
+            ("print mitrelimit", "mitrelimit", "Did you mean 'mitreLimit'?"),
+            ("miterlimit 2", "miterlimit", "Did you mean 'miterLimit'?"),
+            ("colou red", "colou", "Did you mean 'colour' or 'color'?"),
         ] {
             XCTAssertThrowsError(try evaluate(parse(source), delegate: nil), source) { error in
                 let error = error as? RuntimeError
-                XCTAssertEqual(error?.hint, "Did you mean '\(expected)'?", source)
+                XCTAssertEqual(error?.hint, hint, source)
                 XCTAssertEqual(error.map { String(source[$0.range]) }, typo, source)
             }
         }
@@ -1282,7 +1282,19 @@ final class InterpreterTests: XCTestCase {
                 return XCTFail("Expected an unknown symbol error")
             }
             XCTAssertFalse(options.contains("mitreLimit"))
-            XCTAssertNotEqual(error?.suggestion, "mitreLimit")
+            XCTAssertNotEqual(error?.suggestions, ["mitreLimit"])
+        }
+    }
+
+    func testUnknownSymbolHintIncludesMultipleCloseMatches() {
+        let source = """
+        define wheelFront 1
+        define wheelFrost 2
+        define wheelBack 3
+        print wheelFrot
+        """
+        XCTAssertThrowsError(try evaluate(parse(source), delegate: nil)) { error in
+            XCTAssertEqual((error as? RuntimeError)?.hint, "Did you mean 'wheelFront' or 'wheelFrost'?")
         }
     }
 
@@ -1293,7 +1305,7 @@ final class InterpreterTests: XCTestCase {
             .unknownSymbol("checkboard", options: ["checkerboard"]),
             at: source.startIndex ..< source.endIndex
         )
-        XCTAssertEqual(error.suggestion, "checkerboard")
+        XCTAssertEqual(error.suggestions, ["checkerboard"])
         #endif
     }
 
@@ -5846,7 +5858,7 @@ final class InterpreterTests: XCTestCase {
         let program = "print true AND false"
         XCTAssertThrowsError(try evaluate(parse(program), delegate: nil)) { error in
             let error = try? XCTUnwrap(error as? RuntimeError)
-            XCTAssertEqual(error?.suggestion, "and")
+            XCTAssertEqual(error?.suggestions, ["and"])
             guard case .unknownSymbol("AND", _) = error?.type else {
                 XCTFail()
                 return
@@ -5858,7 +5870,7 @@ final class InterpreterTests: XCTestCase {
         let program = "print true OR false"
         XCTAssertThrowsError(try evaluate(parse(program), delegate: nil)) { error in
             let error = try? XCTUnwrap(error as? RuntimeError)
-            XCTAssertEqual(error?.suggestion, "or")
+            XCTAssertEqual(error?.suggestions, ["or"])
             guard case .unknownSymbol("OR", _) = error?.type else {
                 XCTFail()
                 return

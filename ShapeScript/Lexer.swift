@@ -155,9 +155,9 @@ public struct LexerError: Error, Equatable, Sendable {
     }
 }
 
-public extension LexerError {
+public extension LexerErrorType {
     var message: String {
-        switch type {
+        switch self {
         case let .invalidNumber(digits):
             return "Invalid numeric literal '\(digits)'"
         case let .invalidColor(string):
@@ -179,24 +179,25 @@ public extension LexerError {
         }
     }
 
-    var suggestion: String? {
-        switch type {
+    var suggestions: [String] {
+        switch self {
         case let .unexpectedToken(string):
             let options = InfixOperator.allCases.map(\.rawValue)
-            return Self.alternatives[string.lowercased()] ??
-                string.bestMatches(in: options).first
+            if let alternative = Self.alternatives[string.lowercased()] { return [alternative] }
+            return string.bestMatches(in: options)
         case let .invalidEscapeSequence(string):
-            return [
+            let suggestion = [
                 "\"\"": "\\\"",
                 "\\r": "\\n",
             ][string]
+            return suggestion.map { [$0] } ?? []
         default:
-            return nil
+            return []
         }
     }
 
     var hint: String? {
-        switch type {
+        switch self {
         case let .invalidNumber(digits):
             if digits.components(separatedBy: ".").count > 2 {
                 return "Numbers must contain at most one decimal point."
@@ -205,22 +206,28 @@ public extension LexerError {
         case .invalidColor:
             return "Hex colors must be 3, 4, 6 or 8 digits in length."
         case .unexpectedToken:
-            if let suggestion {
-                return "Did you mean '\(suggestion)'?"
-            }
-            return nil
+            return suggestions.suggestionHint
         case .unterminatedString:
             return "Try adding a closing \" (double quote) at the end of the line."
         case .unterminatedBlockComment:
             return "Try adding a closing */ at the end of the comment."
         case .invalidEscapeSequence:
             let hint = "Supported sequences are \\\", \\n and \\\\."
-            if let suggestion {
+            if let suggestion = suggestions.suggestionHint {
                 return "\(hint) Did you mean \(suggestion)?"
             }
             return hint
         }
     }
+}
+
+public extension LexerError {
+    var message: String { type.message }
+    var suggestions: [String] { type.suggestions }
+    var hint: String? { type.hint }
+
+    @available(*, deprecated, message: "Use suggestions instead")
+    var suggestion: String? { type.suggestions.first }
 }
 
 public extension String {
@@ -286,7 +293,7 @@ public extension String {
 
 // MARK: Implementation
 
-private extension LexerError {
+private extension LexerErrorType {
     static let alternatives: [String: String] = [
         "&&": "and",
         "&": "and",

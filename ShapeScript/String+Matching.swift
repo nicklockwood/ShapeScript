@@ -9,28 +9,40 @@
 import Foundation
 
 extension String {
-    /// Return the closest matches for the string in the given list of options
+    /// Returns up to three distinct close matches, ordered by edit distance.
     public func bestMatches(in options: [String]) -> [String] {
         let lowercaseQuery = lowercased()
-        // Sort matches by Levenshtein edit distance
-        return options
-            .compactMap { option -> (String, distance: Int, commonPrefix: Int)? in
+        let queryLength = lowercaseQuery.count
+        let tolerance = max(2, queryLength / 3)
+        let matches = options
+            .compactMap { option -> (name: String, distance: Int, commonPrefix: Int)? in
                 guard option != self else { return nil }
                 let lowercaseOption = option.lowercased()
+                guard abs(lowercaseOption.count - queryLength) <= tolerance else { return nil }
                 let distance = lowercaseOption.editDistance(from: lowercaseQuery)
+                guard distance <= tolerance else { return nil }
                 let commonPrefix = lowercaseOption.commonPrefix(with: lowercaseQuery)
-                if commonPrefix.isEmpty, distance > lowercaseQuery.count / 2 {
+                if commonPrefix.isEmpty, distance > queryLength / 2 {
                     return nil
                 }
                 return (option, distance, commonPrefix.count)
             }
             .sorted {
-                if $0.distance == $1.distance {
+                if $0.distance != $1.distance {
+                    return $0.distance < $1.distance
+                }
+                if $0.commonPrefix != $1.commonPrefix {
                     return $0.commonPrefix > $1.commonPrefix
                 }
-                return $0.distance < $1.distance
+                return $0.name < $1.name
             }
-            .map(\.0)
+        guard let best = matches.first else { return [] }
+        // An exact match ignoring case takes precedence over other spellings.
+        let maxDistance = best.distance == 0 ? 0 : best.distance + 1
+        let candidates = matches.prefix { $0.distance <= maxDistance }
+        var seen = Set<String>()
+        let names = candidates.map(\.name).filter { seen.insert($0).inserted }
+        return Array(names.prefix(3))
     }
 
     /// The Damerau-Levenshtein edit-distance between two strings
@@ -61,5 +73,13 @@ extension String {
             }
         }
         return dist[lhs.count][rhs.count]
+    }
+}
+
+extension [String] {
+    var suggestionHint: String? {
+        guard !isEmpty else { return nil }
+        let options = map { "'\($0)'" }.joinedAsList(conjunction: "or")
+        return "Did you mean \(options)?"
     }
 }

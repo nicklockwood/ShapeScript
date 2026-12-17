@@ -110,6 +110,55 @@ public struct ParserError: Error, Equatable, Sendable {
     }
 }
 
+public extension ParserErrorType {
+    var message: String {
+        switch self {
+        case let .unexpectedToken(token, _):
+            "Unexpected \(token.type.errorDescription)"
+        case let .duplicateParameter(name, _):
+            "Duplicate function parameter '\(name)'"
+        case let .custom(message, _, _):
+            message
+        }
+    }
+
+    var suggestions: [String] {
+        switch self {
+        case let .unexpectedToken(token, expected):
+            guard case let .identifier(string) = token.type else {
+                return []
+            }
+            guard let expected else {
+                let options = Keyword.allCases.map(\.rawValue)
+                return string.bestMatches(in: options)
+            }
+            switch expected {
+            case "if body", "operator":
+                let options = InfixOperator.allCases.map(\.rawValue)
+                if let alternative = Self.alternatives[string.lowercased()] { return [alternative] }
+                return string.bestMatches(in: options)
+            case "case statement":
+                return string == "default" ? ["else"] : []
+            default:
+                return []
+            }
+        case .duplicateParameter, .custom:
+            return []
+        }
+    }
+
+    var hint: String? {
+        switch self {
+        case let .unexpectedToken(_, expected: expected):
+            suggestions.suggestionHint ?? expected.map { "Expected \($0)." }
+        case .duplicateParameter:
+            "Function parameter names must be unique."
+        case let .custom(_, hint: hint, _):
+            hint
+        }
+    }
+}
+
 public extension ParserError {
     var range: SourceRange? {
         switch type {
@@ -122,60 +171,17 @@ public extension ParserError {
         }
     }
 
-    var message: String {
-        switch type {
-        case let .unexpectedToken(token, _):
-            "Unexpected \(token.type.errorDescription)"
-        case let .duplicateParameter(name, _):
-            "Duplicate function parameter '\(name)'"
-        case let .custom(message, _, _):
-            message
-        }
-    }
+    var message: String { type.message }
+    var suggestions: [String] { type.suggestions }
+    var hint: String? { type.hint }
 
-    var suggestion: String? {
-        switch type {
-        case let .unexpectedToken(token, expected):
-            guard case let .identifier(string) = token.type else {
-                return nil
-            }
-            guard let expected else {
-                let options = Keyword.allCases.map(\.rawValue)
-                return string.bestMatches(in: options).first
-            }
-            switch expected {
-            case "if body", "operator":
-                let options = InfixOperator.allCases.map(\.rawValue)
-                return Self.alternatives[string.lowercased()] ??
-                    string.bestMatches(in: options).first
-            case "case statement":
-                return string == "default" ? "else" : nil
-            default:
-                return nil
-            }
-        case .duplicateParameter, .custom:
-            return nil
-        }
-    }
-
-    var hint: String? {
-        switch type {
-        case let .unexpectedToken(_, expected: expected):
-            if let suggestion {
-                return "Did you mean '\(suggestion)'?"
-            }
-            return expected.map { "Expected \($0)." }
-        case .duplicateParameter:
-            return "Function parameter names must be unique."
-        case let .custom(_, hint: hint, _):
-            return hint
-        }
-    }
+    @available(*, deprecated, message: "Use suggestions instead")
+    var suggestion: String? { type.suggestions.first }
 }
 
 // MARK: Implementation
 
-extension ParserError {
+extension ParserErrorType {
     static let alternatives: [String: String] = [
         "mod": "%",
         "fmod": "%",
