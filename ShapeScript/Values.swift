@@ -644,7 +644,16 @@ extension Value {
         }
     }
 
-    /// Recursively unwrap a tuple containing only one value
+    func equals(_ other: Value) throws -> Bool {
+        let left = unwrapped(recursive: true).unpretransformed()
+        let right = other.unwrapped(recursive: true).unpretransformed()
+        if case let .enumCase(left) = left, case let .enumCase(right) = right {
+            return try left.equals(right)
+        }
+        return left.value == right.value
+    }
+
+    /// Unwrap a single-element tuple, optionally repeating for nested tuples.
     func unwrapped(recursive: Bool) -> Value {
         switch self {
         case let .tuple(values) where values.count == 1:

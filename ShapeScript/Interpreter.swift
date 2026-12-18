@@ -2076,20 +2076,18 @@ extension Expression {
             switch rhs {
             case let .range(range) where lhs.isConvertible(to: .number):
                 return .boolean(range.contains(lhs.doubleValue))
-            case let .tuple(values) where values.contains(where: { $0.value == lhs.value }),
-                 let .list(values) where values.contains(where: { $0.value == lhs.value }):
-                return .boolean(true)
+            case let .tuple(values), let .list(values):
+                if try RuntimeError.wrap(values.contains { try lhs.equals($0) }, at: range) {
+                    return .boolean(true)
+                }
+                fallthrough
             default:
                 return .boolean(rhs[lhs.stringValue, context.isCancelled] != nil)
             }
         case let .infix(lhs, op, rhs) where op == .equal || op == .unequal:
-            let left = try lhs.evaluate(in: context).unwrapped(recursive: true).unpretransformed()
-            let right = try rhs.evaluate(in: context).unwrapped(recursive: true).unpretransformed()
-            let equal: Bool = if case let .enumCase(left) = left, case let .enumCase(right) = right {
-                try RuntimeError.wrap(left.equals(right), at: range)
-            } else {
-                left.value == right.value
-            }
+            let left = try lhs.evaluate(in: context)
+            let right = try rhs.evaluate(in: context)
+            let equal = try RuntimeError.wrap(left.equals(right), at: range)
             return .boolean(op == .equal ? equal : !equal)
         case let .infix(lhs, .and, rhs):
             return try .boolean(lhs.evaluate(

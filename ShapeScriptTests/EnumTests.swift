@@ -2,6 +2,19 @@
 import XCTest
 
 final class EnumTests: XCTestCase {
+    func testMembershipUsesEnumEquality() throws {
+        let delegate = TestDelegate()
+        _ = try evaluate(parse("""
+        define finish enum { satin\nmatte }
+        define grade enum { satin\ngloss }
+        print satin = finish.satin
+        print satin in finish.cases
+        print finish.satin in finish.cases
+        print grade.satin in finish.cases
+        """), delegate: delegate)
+        XCTAssertEqual(delegate.log, [true, true, true, false])
+    }
+
     func testNamedValuesPrintAndConvertToText() throws {
         let delegate = TestDelegate()
         _ = try evaluate(parse("""
