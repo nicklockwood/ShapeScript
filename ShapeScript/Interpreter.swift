@@ -2324,6 +2324,7 @@ extension Expression {
                     by: range.step ?? 1
                 )
                 return try .list(stride.map {
+                    if context.isCancelled() { throw EvaluationCancelled() }
                     let index = Int(truncating: $0 as NSNumber)
                     guard let member = value[index] else {
                         throw RuntimeError(.invalidIndex($0, range: indices), at: rhs.range)

@@ -120,6 +120,39 @@ extension RangeValue {
         return adjustedEnd.map { Swift.stride(from: start, through: $0, by: step ?? 1) }
     }
 
+    private func element(at index: Int) -> Double? {
+        guard index >= 0, isFinite, let adjustedEnd else { return nil }
+        // Match the fused multiply-add used by Swift's floating-point stride.
+        let value = start.addingProduct(Double(index), step ?? 1)
+        guard stepIsPositive ? value <= adjustedEnd : value >= adjustedEnd else { return nil }
+        return value
+    }
+
+    var count: Int? {
+        guard isFinite, let adjustedEnd else { return nil }
+        guard element(at: 0) != nil else { return 0 }
+        let distance = (adjustedEnd - start) / (step ?? 1)
+        if let last = Int(exactly: distance.rounded(.down)), last < Int.max,
+           element(at: last) != nil, element(at: last + 1) == nil
+        {
+            return last + 1
+        }
+        // Division can overflow or round across the inclusive endpoint.
+        guard element(at: Int.max) == nil else { return nil }
+        var low = 0, high = Int.max
+        while high - low > 1 {
+            let mid = low + (high - low) / 2
+            if element(at: mid) == nil { high = mid } else { low = mid }
+        }
+        return high
+    }
+
+    subscript(index: Int) -> Double? {
+        if index >= 0 { return element(at: index) }
+        guard let count else { return nil }
+        return element(at: count + index)
+    }
+
     func contains(_ value: Double) -> Bool {
         if stepIsPositive ? value < start : value > start { return false }
         if let step,

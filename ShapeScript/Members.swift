@@ -163,13 +163,8 @@ private extension MemberProperties {
     ]
 
     static let range: MemberProperties = [
-        "count": .init(.number) { value, isCancelled in
-            guard let elements = value.sequenceValue else { return nil }
-            var count = 0
-            for _ in elements {
-                if isCancelled() { return nil }
-                count += 1
-            }
+        "count": .init(.number) { value, _ in
+            guard case let .range(range) = value, let count = range.count else { return nil }
             return .number(Double(count))
         },
         "start": .init(.number) { value, _ in
@@ -1049,8 +1044,8 @@ extension Value {
         case let .objectEntry(entry):
             return entry.tuple.indices
         case let .range(range):
-            guard let values = range.stride.map(Array.init) else { fallthrough }
-            return -values.endIndex ..< values.endIndex
+            guard let count = range.count else { fallthrough }
+            return -count ..< count
         case .boolean, .texture, .number, .radians, .halfturns, .material, .rotation,
              .string, .font, .text, .path, .mesh, .polygon, .point, .bounds, .object, .enumCase:
             return 0 ..< 0
@@ -1086,9 +1081,7 @@ extension Value {
         case let .objectEntry(entry):
             return entry.tuple[index]
         case let .range(range):
-            guard let values = range.stride.map(Array.init) else { return nil }
-            let index = index < 0 ? values.count + index : index
-            return values.indices.contains(index) ? .number(values[index]) : nil
+            return range[index].map(Value.number)
         case let .pretransformed(value):
             return value[index].map { .pretransformed($0) }
         case .boolean, .texture, .number, .radians, .halfturns, .material, .rotation,

@@ -10,6 +10,31 @@ import Euclid
 import XCTest
 
 final class PathSubscriptTests: XCTestCase {
+    func testLargeRangeIndexAndSlice() throws {
+        let delegate = TestDelegate()
+        _ = try evaluate(parse("""
+        define numbers (1 to 1000000000)
+        print numbers.count numbers[0] numbers[-1]
+        for n in numbers[-3 to -1] { print n }
+        """), delegate: delegate)
+        XCTAssertEqual(delegate.log, [1000000000, 1, 1000000000, 999999998, 999999999, 1000000000])
+    }
+
+    func testRangeIndexingMatchesIteration() throws {
+        for (start, end, step) in [(0.1, 0.7, 0.1), (2, -0.00000001, -0.2), (1, 0, 1), (0, 0.99999999, 0.5)] {
+            let range = try XCTUnwrap(RangeValue(from: start, to: end, step: step))
+            let values = try Array(XCTUnwrap(range.stride))
+            XCTAssertEqual(range.count, values.count)
+            XCTAssertNil(range[values.count])
+            XCTAssertNil(range[-values.count - 1])
+            for i in values.indices {
+                XCTAssertEqual(range[i], values[i])
+                XCTAssertEqual(range[i - values.count], values[i])
+            }
+        }
+        XCTAssertNil(RangeValue(from: 0, to: 1e30).count)
+    }
+
     func testStepSelectsExistingPointsAndListsByIndex() throws {
         let delegate = TestDelegate()
         _ = try evaluate(parse("""
