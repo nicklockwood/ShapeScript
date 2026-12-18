@@ -71,7 +71,7 @@ final class FileMonitor: @unchecked Sendable {
             bookmarkDataIsStale: &isStale
         )
     }
-    
+
     #endif
 
     func move(to url: URL) {

@@ -1,5 +1,22 @@
 # Change Log
 
+## [1.13.1](https://github.com/nicklockwood/ShapeScript/releases/tag/1.13.1) (2026-12-18)
+
+- Fixed extrusions losing their twist when angle was negative
+- Fixed rotation and scaling of single-point bounds
+- Fixed negative indices and slices for vectors, sizes and colors
+- Fixed `in` and `=` giving different results when enums share a case name
+- Reduced memory use when indexing, slicing and counting large ranges
+- Fixed the geometry cache retaining rendered shapes after evicting their meshes
+- Fixed missed updates when imported files were deleted or recreated
+- File monitoring now resumes when a missing script reappears
+- Fixed changes to imported files overwriting unsaved edits on iOS
+- Fixed the iOS editor scrolling past the start of long lines when word wrap is off
+- Fixed dictation disrupting the text selection with syntax highlighting on iOS
+- Improved OBJ import of faces with relative indices and inline comments
+- Preserved full vertex precision in ASCII STL exports
+- Bumped Euclid to version 0.10.14
+
 ## [1.13.0](https://github.com/nicklockwood/ShapeScript/releases/tag/1.13.0) (2026-12-17)
 
 - Added support for laying out text along a path
