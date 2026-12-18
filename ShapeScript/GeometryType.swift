@@ -98,7 +98,7 @@ public struct ExtrudeOptions: Hashable, Sendable, Codable {
             let sections = max(1, sections)
             along = Path((0 ... sections).map { .point(vector * (2 * Double($0) / Double(sections) - 1)) })
         } else {
-            along = Path.line(-vector, vector).withDetail(detail, forTwist: taper == nil ? twist : abs(twist))
+            along = Path.line(-vector, vector).withDetail(detail, forTwist: abs(twist))
         }
         self.init(along: [along], twist: twist, taper: taper, align: align, miterLimit: nil)
         self.straightTaperDepth = taper.map { _ in depth }

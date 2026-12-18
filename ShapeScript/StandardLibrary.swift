@@ -263,7 +263,7 @@ extension Symbols {
                             by: offset,
                             miterLimit: context.state.miterLimit ?? .infinity,
                             isCancelled: context.isCancelled
-                        ).withDetail(context.state.detail, forTwist: taper == .one ? twist : abs(twist))
+                        ).withDetail(context.state.detail, forTwist: abs(twist))
                     },
                     twist: twist,
                     taper: taper == .one ? nil : taper,

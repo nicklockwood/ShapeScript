@@ -12,6 +12,26 @@ import Foundation
 import XCTest
 
 final class GeometryTests: XCTestCase {
+    func testTwistSubdivisionInBothDirections() throws {
+        for guide in ["", "along path { point 0 0 -0.5\npoint 0 0 0.5 }"] {
+            for twist in [-2, 2] {
+                let scene = try evaluate(parse("""
+                detail 16
+                extrude {
+                    \(guide)
+                    twist \(twist)
+                    square
+                }
+                """), delegate: nil)
+                XCTAssertTrue(scene.build())
+                let mesh = scene.geometry.merged()
+                XCTAssertEqual(mesh.polygons.count, 130)
+                XCTAssertEqual(mesh.bounds.size.x, sqrt(2), accuracy: 1e-8)
+                XCTAssertTrue(mesh.isWatertight)
+            }
+        }
+    }
+
     func testLoftAveragesWallNormalsUnlessContourIsRepeated() throws {
         for isSharp in [false, true] {
             let scene = try evaluate(parse("""
