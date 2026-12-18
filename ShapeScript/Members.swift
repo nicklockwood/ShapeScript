@@ -1063,17 +1063,17 @@ extension Value {
         switch self {
         case let .vector(vector), let .size(vector):
             switch index {
-            case 0: return .number(vector.x)
-            case 1: return .number(vector.y)
-            case 2: return .number(vector.z)
+            case 0, -3: return .number(vector.x)
+            case 1, -2: return .number(vector.y)
+            case 2, -1: return .number(vector.z)
             default: return nil
             }
         case let .color(color):
             switch index {
-            case 0: return .number(color.red)
-            case 1: return .number(color.green)
-            case 2: return .number(color.blue)
-            case 3: return .number(color.alpha)
+            case 0, -4: return .number(color.red)
+            case 1, -3: return .number(color.green)
+            case 2, -2: return .number(color.blue)
+            case 3, -1: return .number(color.alpha)
             default: return nil
             }
         case let .list(values):

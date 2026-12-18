@@ -11,6 +11,19 @@
 import XCTest
 
 final class MemberTests: XCTestCase {
+    func testNegativeComponentIndices() throws {
+        let delegate = TestDelegate()
+        _ = try evaluate(parse("""
+        print red[-4] red[-1]
+        for component in red[-4 to -1] { print component }
+        print square.points[0].position[-1] square.bounds.size[-3] square.bounds.size[-1]
+        """), delegate: delegate)
+        XCTAssertEqual(delegate.log, [1, 1, 1, 0, 0, 1, 0, 1, 0])
+        for expression in ["red[-5]", "square.bounds.size[-4]", "square.points[0].position[-4]"] {
+            XCTAssertThrowsError(try evaluate(parse("print " + expression), delegate: nil))
+        }
+    }
+
     func testNamedGeometryLookupPreservesTransformsAndMaterials() throws {
         for lookup in ["model.wheel", "model[\"wheel\"]", "model.assembly.wheel"] {
             let scene = try evaluate(parse("""
