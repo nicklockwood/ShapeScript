@@ -73,6 +73,60 @@ private final class URLChangeMockViewController: DocumentViewControllerProtocol,
 
 @MainActor
 final class DocumentURLChangeTests: XCTestCase {
+    func testMonitorTracksEachFileAcrossDeletionAndRestoration() throws {
+        let manager = FileManager.default
+        let directory = manager.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try manager.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? manager.removeItem(at: directory) }
+        let source = directory.appendingPathComponent("model.shape")
+        let resource = directory.appendingPathComponent("import.shape")
+        let moved = directory.appendingPathComponent("moved.shape")
+        try Data().write(to: source)
+        var changes = [FileMonitor.Change]()
+        let monitor = try XCTUnwrap(FileMonitor(source) { changes.append($0) })
+        monitor.addLinkedResource(resource)
+        monitor.checkForUpdates()
+        XCTAssertTrue(changes.isEmpty)
+        try Data().write(to: resource)
+        monitor.checkForUpdates()
+        try manager.setAttributes([.modificationDate: Date.distantPast], ofItemAtPath: resource.path)
+        monitor.markUpdated()
+        monitor.checkForUpdates()
+        try manager.removeItem(at: resource)
+        monitor.checkForUpdates()
+        monitor.checkForUpdates()
+        XCTAssertEqual(changes, [.linkedResource, .linkedResource, .linkedResource])
+        changes.removeAll()
+        try manager.moveItem(at: source, to: moved)
+        monitor.checkForUpdates()
+        XCTAssertTrue(changes.isEmpty)
+        try manager.moveItem(at: moved, to: source)
+        monitor.checkForUpdates()
+        try manager.setAttributes([.modificationDate: Date.distantPast], ofItemAtPath: source.path)
+        monitor.checkForUpdates()
+        monitor.checkForUpdates()
+        XCTAssertEqual(changes, [.source(source), .source(source)])
+    }
+
+    #if os(iOS)
+    func testLinkedFileChangePreservesUnsavedSource() throws {
+        let manager = FileManager.default
+        let directory = manager.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try manager.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? manager.removeItem(at: directory) }
+        let source = directory.appendingPathComponent("model.shape")
+        let resource = directory.appendingPathComponent("import.shape")
+        try Data("cube".utf8).write(to: source)
+        let document = Document(fileURL: source)
+        document.sourceString = "sphere"
+        let monitor = try XCTUnwrap(document.fileMonitor)
+        monitor.addLinkedResource(resource)
+        try Data().write(to: resource)
+        monitor.checkForUpdates()
+        XCTAssertEqual(document.sourceString, "sphere")
+    }
+    #endif
+
     func testZUpDefaultsFollowDocumentType() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

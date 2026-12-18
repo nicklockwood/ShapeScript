@@ -176,7 +176,7 @@ extension DocumentProtocol {
         if error?.type == .fileAccess {
             error = nil
         }
-        linkedResources.removeAll()
+        fileMonitor?.removeAllLinkedResources()
         if let progress = loadingProgress, progress.inProgress {
             Swift.print("[\(progress.id)] cancelling...")
             progress.cancel()

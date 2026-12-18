@@ -117,8 +117,13 @@ final class Document: UIDocument, @preconcurrency DocumentProtocol, @unchecked S
         self.securityScopedResourceAccessed = url.startAccessingSecurityScopedResource()
         super.init(fileURL: url)
         updateAutosaveState(for: url)
-        self.fileMonitor = FileMonitor(url) { [weak self] url in
-            try self?.read(from: url)
+        self.fileMonitor = FileMonitor(url) { [weak self] change in
+            switch change {
+            case let .source(url):
+                try self?.read(from: url)
+            case .linkedResource:
+                Task { @MainActor [weak self] in self?.sourceStringDidChange() }
+            }
         }
 
         // Observe settings changes.

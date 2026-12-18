@@ -10,8 +10,7 @@ import Foundation
 
 extension DocumentProtocol {
     var linkedResources: Set<URL> {
-        get { fileMonitor?.linkedResources ?? [] }
-        set { fileMonitor?.linkedResources = newValue }
+        fileMonitor?.linkedResources ?? []
     }
 
     var securityScopedResources: Set<URL> {

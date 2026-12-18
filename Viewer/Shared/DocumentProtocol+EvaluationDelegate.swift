@@ -15,7 +15,7 @@ extension DocumentProtocol {
     @MainActor
     func resolveURL(for path: String) -> URL {
         let url = URL(fileURLWithPath: path, relativeTo: documentFileURL)
-        linkedResources.insert(url)
+        defer { fileMonitor?.addLinkedResource(url) }
 //        clearBookmarks() // Handy for debugging bookmarks
         if let resolvedURL = resolveBookMark(for: url) {
             if resolvedURL.path != url.path {

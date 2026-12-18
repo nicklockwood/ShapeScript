@@ -74,8 +74,13 @@ final class Document: NSDocument, @preconcurrency DocumentProtocol, @unchecked S
                 if let fileURL, let fileMonitor {
                     fileMonitor.move(to: fileURL)
                 } else {
-                    fileMonitor = FileMonitor(fileURL) { [weak self] url in
-                        _ = try self?.read(from: url, ofType: url.pathExtension)
+                    fileMonitor = FileMonitor(fileURL) { [weak self] change in
+                        switch change {
+                        case let .source(url):
+                            try self?.read(from: url, ofType: url.pathExtension)
+                        case .linkedResource:
+                            self?.didUpdateSource()
+                        }
                     }
                 }
             }

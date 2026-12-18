@@ -10,17 +10,24 @@ import Foundation
 
 final class FileMonitor: @unchecked Sendable {
     private(set) var url: URL
-    var linkedResources = Set<URL>()
+    var linkedResources: Set<URL> { Set(resourceDates.keys) }
     var securityScopedResources = Set<URL>()
 
-    private var modified: TimeInterval
+    enum Change: Equatable {
+        case source(URL)
+        case linkedResource
+    }
+
+    private var modified: Date?
+    private var resourceDates = [URL: Date?]()
     private var timer: Timer?
-    private var reload: (URL) throws -> Void
+    private var reload: (Change) throws -> Void
+
     #if os(macOS)
     private var bookmark: Data?
     #endif
 
-    init?(_ url: URL?, reload: @escaping (URL) throws -> Void) {
+    init?(_ url: URL?, reload: @escaping (Change) throws -> Void) {
         guard let url, url.isFileURL,
               FileManager.default.fileExists(atPath: url.path)
         else {
@@ -28,7 +35,7 @@ final class FileMonitor: @unchecked Sendable {
         }
         self.url = url
         self.reload = reload
-        self.modified = Date.timeIntervalSinceReferenceDate
+        self.modified = Self.getModifiedDate(url)
         #if os(macOS)
         self.bookmark = try? url.bookmarkData(
             options: .withSecurityScope,
@@ -49,10 +56,11 @@ final class FileMonitor: @unchecked Sendable {
     }
 
     func markUpdated() {
-        modified = Date.timeIntervalSinceReferenceDate
+        modified = Self.getModifiedDate(url)
     }
 
     #if os(macOS)
+
     func resolveBookmarkedURL() -> URL? {
         guard let bookmark else { return nil }
         var isStale = false
@@ -63,6 +71,7 @@ final class FileMonitor: @unchecked Sendable {
             bookmarkDataIsStale: &isStale
         )
     }
+    
     #endif
 
     func move(to url: URL) {
@@ -85,39 +94,38 @@ final class FileMonitor: @unchecked Sendable {
         #endif
         self.url = url
         markUpdated()
-        if timer == nil {
-            startMonitoring()
-        }
     }
 
-    private static func getModifiedDate(_ url: URL) -> TimeInterval? {
-        let date = (try? FileManager.default
-            .attributesOfItem(atPath: url.path))?[FileAttributeKey.modificationDate] as? Date
-        return date.map(\.timeIntervalSinceReferenceDate)
+    private static func getModifiedDate(_ url: URL) -> Date? {
+        (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
     }
 
-    private func fileIsModified(_ url: URL) -> Bool {
-        guard let newDate = Self.getModifiedDate(url), newDate > modified else {
-            return false
-        }
-        return true
+    func addLinkedResource(_ url: URL) {
+        guard !resourceDates.keys.contains(url) else { return }
+        // Keep an entry for missing files so creating them triggers a reload.
+        resourceDates.updateValue(Self.getModifiedDate(url), forKey: url)
     }
 
-    private func checkForUpdates() {
-        guard Self.getModifiedDate(url) != nil else {
-            timer?.invalidate()
-            timer = nil
-            return
-        }
-        var isModified = false
-        for url in [url] + Array(linkedResources) {
-            isModified = isModified || fileIsModified(url)
-        }
-        guard isModified else {
-            return
-        }
+    func removeAllLinkedResources() {
+        resourceDates.removeAll()
+    }
+
+    func checkForUpdates() {
+        let previous = modified
         markUpdated()
-        try? reload(url)
+        var resourceChanged = false
+        for (url, date) in resourceDates {
+            let current = Self.getModifiedDate(url)
+            if current != date {
+                resourceDates.updateValue(current, forKey: url)
+                resourceChanged = true
+            }
+        }
+        if modified != nil, modified != previous {
+            try? reload(.source(url))
+        } else if resourceChanged {
+            try? reload(.linkedResource)
+        }
     }
 
     deinit {
