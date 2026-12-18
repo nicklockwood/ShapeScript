@@ -23,6 +23,8 @@ protocol TokenViewDelegate: TextViewDelegate {
     }
 
     override func textViewDidChange(_ textView: UITextView) {
+        // Reapplying syntax attributes would remove the temporary dictation attachment.
+        guard !isUpdatingDictationPlaceholder else { return }
         super.textViewDidChange(textView)
         tokenize()
     }

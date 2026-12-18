@@ -25,6 +25,7 @@ final class SourceViewController: UIViewController, @unchecked Sendable {
     private var helpButton: UIBarButtonItem = .init()
     private var menuButton: UIBarButtonItem?
     private var textView: TokenView = .init()
+    private var hasSetInitialScrollPosition = false
     private var didNotifyDismissal = false
     private var ownsDocument = false
     private var duplicateExport: DocumentDuplicateExport?
@@ -35,7 +36,12 @@ final class SourceViewController: UIViewController, @unchecked Sendable {
 
     var document: Document? {
         willSet { unregisterUndoManager() }
-        didSet { didSetDocument() }
+        didSet {
+            if document !== oldValue {
+                hasSetInitialScrollPosition = false
+            }
+            didSetDocument()
+        }
     }
 
     @objc func setOpenedDocument(_ document: Document) {
@@ -167,6 +173,11 @@ final class SourceViewController: UIViewController, @unchecked Sendable {
         if isBeingDismissed || navigationController?.isBeingDismissed == true {
             notifyDismissal()
         }
+    }
+
+    override func viewIsAppearing(_ animated: Bool) {
+        super.viewIsAppearing(animated)
+        setInitialScrollPositionIfNeeded()
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -317,6 +328,9 @@ private extension SourceViewController {
             textView.showLineNumbers = document.showLineNumbers
             textView.wrapLines = document.linewrapEnabled
         }
+        if viewIfLoaded?.window != nil {
+            setInitialScrollPositionIfNeeded()
+        }
         registerUndoManager()
         updateFallbackMenu()
 
@@ -342,6 +356,15 @@ private extension SourceViewController {
             ]
         }
         setRightBarButtonItems(items, animated: isViewLoaded)
+    }
+
+    func setInitialScrollPositionIfNeeded() {
+        guard document != nil, !hasSetInitialScrollPosition else { return }
+        hasSetInitialScrollPosition = true
+        if !textView.wrapLines {
+            view.layoutIfNeeded()
+            textView.resetHorizontalScrollPosition()
+        }
     }
 
     func updateFallbackMenu() {

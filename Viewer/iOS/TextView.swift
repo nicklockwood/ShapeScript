@@ -14,6 +14,8 @@ import UIKit
 
 // swiftformat:disable:next preferFinalClasses
 @MainActor class TextView: UIScrollView {
+    private static let lazyLayoutThreshold = 1_048_576
+
     private let layoutManager: LayoutManager = .init()
     private let gutterView = LineNumberView()
     private(set) var lineCount: Int = 0
@@ -57,7 +59,10 @@ import UIKit
         get { textView.text }
         set {
             currentAction = nil
+            lastSpaceIndex = nil
             guard newValue != textView.text else { return }
+            let isLargeDocument = newValue.utf16.count >= Self.lazyLayoutThreshold
+            layoutManager.allowsNonContiguousLayout = isLargeDocument
             textView.text = newValue
             updateLineCount()
             previousSize = .zero
@@ -163,6 +168,10 @@ extension TextView {
         )
     }
 
+    var isUpdatingDictationPlaceholder: Bool {
+        (textView as? _UITextView)?.isUpdatingDictationPlaceholder == true
+    }
+
     override var isFirstResponder: Bool {
         textView.isFirstResponder
     }
@@ -175,6 +184,15 @@ extension TextView {
     @discardableResult
     override func resignFirstResponder() -> Bool {
         textView.resignFirstResponder()
+    }
+
+    func resetHorizontalScrollPosition() {
+        layoutIfNeeded()
+        textView.setContentOffset(
+            CGPoint(x: -textView.adjustedContentInset.left, y: textView.contentOffset.y),
+            animated: false
+        )
+        setContentOffset(CGPoint(x: 0, y: contentOffset.y), animated: false)
     }
 
     private func setUp() {
@@ -237,17 +255,23 @@ extension TextView {
         isUpdatingLayout = true
         defer { isUpdatingLayout = false }
 
-        updateKeyboardInset()
-        updateLineNumbers()
-        updateInsets()
         let size = frame.size
-        let width = wrapLines ? size.width : textView.unwrappedTextWidth()
-        if width != previousSize.width || size.height != previousSize.height {
+        guard size.width > 0, size.height > 0 else { return }
+        updateKeyboardInset()
+        updateInsets()
+        let width = wrapLines ? size.width : max(
+            size.width, textView.unwrappedTextWidth(using: layoutManager)
+        )
+        let inset = textView.contentInset
+        let containerWidth = max(0, width - inset.left - inset.right)
+        if width != previousSize.width || size.height != previousSize.height ||
+            textView.textContainer.size.width != containerWidth
+        {
             previousSize.width = width
             previousSize.height = size.height
             let oldOffset = textView.contentOffset
             UIView.performWithoutAnimation {
-                textView.sizeToFitWidth(width, in: size)
+                textView.sizeToFitWidth(width, height: size.height, containerWidth: containerWidth)
             }
             textView.contentOffset = oldOffset
             if contentSize != textView.frame.size {
@@ -289,8 +313,8 @@ extension TextView {
         )
         textView.verticalScrollIndicatorInsets.right = textView.frame.width
             - frame.width - contentOffset.x - safeAreaInsets.left
-        updateLineNumbers()
         updateInsets()
+        updateLineNumbers()
     }
 
     override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
@@ -409,44 +433,35 @@ extension TextView {
 
 extension TextView: UITextViewDelegate {
     func textViewDidChange(_ textView: UITextView) {
+        // A temporary dictation marker must never be saved as document text.
+        guard !isUpdatingDictationPlaceholder else { return }
+        let spaceIndex = lastSpaceIndex
+        lastSpaceIndex = nil
         if let undoManager, undoManager.isUndoing || undoManager.isRedoing {
             updateLineCount()
-        } else {
-            if currentAction == nil {
-                // Check for period insertion
-                if disableDoubleSpacePeriodShortcut, let lastSpaceIndex,
-                   textView.textStorage.mutableString.character(at: lastSpaceIndex) == ".".utf16.first
-                {
-                    textView.textStorage.mutableString.replaceCharacters(in: NSRange(
-                        location: lastSpaceIndex,
-                        length: 1
-                    ), with: " ")
-                }
-                // Content was not pre-processed, so need to update everything
-                if let newText = replacementFor(text) {
-                    // Replacing text this way clears the undo buffer, so ideally
-                    // we don't ever want this to happen - it's only for cases where
-                    // we aren't able to intercept the update at an earlier stage
-                    DispatchQueue.main.async { self.text = newText }
-                    return
-                } else {
-                    updateLineCount()
-                }
+        } else if currentAction == nil {
+            // Check for period insertion
+            if disableDoubleSpacePeriodShortcut,
+               let lastSpaceIndex = spaceIndex,
+               lastSpaceIndex < textView.textStorage.length,
+               textView.textStorage.mutableString
+                   .character(at: lastSpaceIndex) == ".".utf16.first
+            {
+                textView.textStorage.mutableString.replaceCharacters(in: NSRange(
+                    location: lastSpaceIndex,
+                    length: 1
+                ), with: " ")
             }
-            // Clean up object replacement characters left after dictation
-            // TODO: these are set and then immediately removed anyway, so maybe we can
-            // just detect that it happened and not forward the textViewDidChange event?
-            let range = NSRange(location: 0, length: textView.textStorage.length)
-            textView.textStorage.mutableString.replaceOccurrences(
-                of: "\u{fffc}",
-                with: "",
-                range: range
-            )
+            if layoutManager.needsLineCount {
+                updateLineCount()
+            }
         }
         currentAction = nil
         textViewDelegate?.textViewDidChange?(textView)
         if !wrapLines {
             previousSize = .zero
+        }
+        if !wrapLines || showLineNumbers {
             setNeedsLayout()
         }
     }
@@ -589,8 +604,10 @@ extension TextView: UITextViewDelegate {
         ) ?? true else {
             return false
         }
+        if currentAction == nil, range != fixedRange {
+            currentAction = .typing
+        }
         guard let currentAction else {
-            assert(range == fixedRange)
             lastInsertedTextAndRange = (text, range)
             return true
         }
@@ -668,29 +685,12 @@ extension TextView: UITextDragDelegate, UITextDropDelegate {
 // MARK: LayoutManager
 
 extension TextView: @MainActor NSLayoutManagerDelegate {
-    func layoutManager(
-        _: NSLayoutManager,
-        didCompleteLayoutFor _: NSTextContainer?,
-        atEnd _: Bool
-    ) {
-        layoutManager.invalidateIndexRects()
-    }
-
     func updateLineNumbers() {
-        guard showLineNumbers else { return }
-        gutterView.gutterWidth = layoutManager.gutterWidth
+        guard showLineNumbers,
+              let rects = layoutManager.lineNumberRects(in: textView, lineCount: lineCount)
+        else { return }
         gutterView.scrollOffset = textView.contentOffset.y
-        gutterView.indexRects = Dictionary(
-            uniqueKeysWithValues: layoutManager.indexRects.filter {
-                $0.key <= lineCount
-            }
-        )
-        // Calculate final line rect, which may be missing or wrong
-        if text.isEmpty, let textContainer = layoutManager.textContainers.first {
-            var rect = layoutManager.usedRect(for: textContainer)
-            rect.origin.y = textView.textContainerInset.top
-            gutterView.indexRects[1] = rect
-        }
+        gutterView.indexRects = rects
         gutterView.setNeedsLayout()
     }
 }
@@ -698,18 +698,16 @@ extension TextView: @MainActor NSLayoutManagerDelegate {
 private final class LayoutManager: NSLayoutManager {
     private var lastParaLocation: Int = 0
     private var lastParaNumber: Int = 0
+    private var isProcessingEditing = false
+    private var widestLine: (start: Int, width: CGFloat)?
+    private var pendingMeasurement: NSRange?
+    var needsLineCount = true
 
     var gutterWidth: CGFloat = 0
-    private(set) var indexRects: [Int: CGRect] = [:]
-    private var indexRectsNeedUpdate: Bool = false
     var drawInvisibleChars = false
 
     var textView: TextView? {
         delegate as! TextView?
-    }
-
-    func invalidateIndexRects() {
-        indexRectsNeedUpdate = true
     }
 
     override func processEditing(
@@ -719,6 +717,46 @@ private final class LayoutManager: NSLayoutManager {
         changeInLength delta: Int,
         invalidatedRange invalidatedCharRange: NSRange
     ) {
+        let wasProcessingEditing = isProcessingEditing
+        isProcessingEditing = true
+        defer { isProcessingEditing = wasProcessingEditing }
+        if editMask.contains(.editedCharacters), !needsLineCount {
+            // Ordinary typing cannot change the count unless it splits a CRLF pair.
+            let text = textStorage.mutableString
+            let start = newCharRange.location
+            if delta != newCharRange.length || newCharRange.upperBound > text.length ||
+                (start > 0 && text.character(at: start - 1) == 13)
+            {
+                needsLineCount = true
+            } else {
+                let newline = text.rangeOfCharacter(
+                    from: .newlines,
+                    options: [],
+                    range: newCharRange
+                )
+                needsLineCount = newline.location != NSNotFound
+            }
+        }
+        if var widestLine {
+            /// Track the old widest line and merge edits until the next layout pass.
+            /// Offsets after the replacement move by delta, deleted offsets collapse into it.
+            func moved(_ offset: Int) -> Int {
+                offset < newCharRange.location ? offset : max(newCharRange.location, offset + delta)
+            }
+            widestLine.start = moved(widestLine.start)
+            self.widestLine = widestLine
+            if let previous = pendingMeasurement {
+                let start = min(previous.location, newCharRange.location)
+                let end = max(moved(previous.upperBound), newCharRange.upperBound)
+                pendingMeasurement = NSRange(location: start, length: end - start)
+            } else {
+                pendingMeasurement = newCharRange
+            }
+        }
+        if invalidatedCharRange.location < lastParaLocation {
+            lastParaLocation = 0
+            lastParaNumber = 0
+        }
         super.processEditing(
             for: textStorage,
             edited: editMask,
@@ -726,67 +764,121 @@ private final class LayoutManager: NSLayoutManager {
             changeInLength: delta,
             invalidatedRange: invalidatedCharRange
         )
+    }
 
-        if invalidatedCharRange.location < lastParaLocation {
-            lastParaLocation = 0
-            lastParaNumber = 0
-            indexRectsNeedUpdate = true
+    func widestLineWidth(in text: NSString, attributes: [NSAttributedString.Key: Any]) -> CGFloat {
+        func measure(_ range: NSRange) -> (start: Int, width: CGFloat) {
+            var widest = (start: range.location, width: CGFloat.zero)
+            text.enumerateSubstrings(in: range, options: [.byLines, .substringNotRequired]) {
+                _, line, _, _ in
+                let width = ceil(text.substring(with: line).size(withAttributes: attributes).width)
+                if width > widest.width {
+                    widest = (line.location, width)
+                }
+            }
+            return widest
         }
+
+        // A layout request can arrive before a batched deletion has been processed.
+        let isEditing = isProcessingEditing || textStorage?.editedMask.isEmpty != true
+        if let widestLine, pendingMeasurement == nil || isEditing {
+            return widestLine.width
+        }
+        defer { pendingMeasurement = nil }
+        if let widestLine, let edit = pendingMeasurement, edit.upperBound <= text.length {
+            // Include both halves of a split line, even when the edit ends in a newline.
+            let first = text.lineRange(for: NSRange(location: edit.location, length: 0))
+            let last = text.lineRange(for: NSRange(location: edit.upperBound, length: 0))
+            let lines = first.union(last)
+            let changed = measure(lines)
+            if lines.length == text.length || changed.width >= widestLine.width {
+                self.widestLine = changed
+                return changed.width
+            }
+            if widestLine.start < lines.location || widestLine.start > lines.upperBound {
+                return widestLine.width
+            }
+            // The widest line may have shrunk. Find the next widest in the whole file.
+        }
+        let result = measure(NSRange(location: 0, length: text.length))
+        widestLine = result
+        return result.width
+    }
+
+    @MainActor
+    func lineNumberRects(in editor: UITextView, lineCount: Int) -> [Int: CGRect]? {
+        // Scroll callbacks can arrive before TextKit has invalidated the old glyph ranges.
+        guard let textStorage, textStorage.editedMask.isEmpty, !isProcessingEditing else {
+            return nil
+        }
+        let container = editor.textContainer
+        let inset = editor.textContainerInset
+        let text = textStorage.mutableString
+        let visibleRect = CGRect(
+            x: 0,
+            y: editor.contentOffset.y - inset.top,
+            width: container.size.width,
+            height: editor.bounds.height
+        )
+        // A repaint may cover part of the viewport. Use the current layout for every visible line.
+        let glyphs = glyphRange(forBoundingRectWithoutAdditionalLayout: visibleRect, in: container)
+        var rects: [Int: CGRect] = [:]
+        var paragraph: NSRange?
+
+        func gutterRect(for rect: CGRect) -> CGRect {
+            CGRect(x: inset.left, y: rect.minY + inset.top, width: gutterWidth, height: rect.height)
+        }
+
+        enumerateLineFragments(forGlyphRange: glyphs) { rect, _, _, glyphRange, _ in
+            let charRange = self.characterRange(forGlyphRange: glyphRange, actualGlyphRange: nil)
+            guard charRange.location <= text.length,
+                  charRange.length <= text.length - charRange.location,
+                  paragraph?.contains(charRange.location) != true else { return }
+            let range = text.paragraphRange(for: charRange)
+            paragraph = range
+            guard charRange.location == range.location else { return }
+            let number = self.paraNumber(for: charRange, in: text) + 1
+            if number <= lineCount {
+                rects[number] = gutterRect(for: rect)
+            }
+        }
+
+        // The trailing empty line has no glyphs of its own.
+        if extraLineFragmentTextContainer === container,
+           extraLineFragmentRect.intersects(visibleRect)
+        {
+            rects[lineCount] = gutterRect(for: extraLineFragmentRect)
+        } else if textStorage.length == 0 {
+            rects[1] = gutterRect(for: usedRect(for: container))
+        }
+        return rects
     }
 
     override func drawBackground(forGlyphRange glyphsToShow: NSRange, at origin: CGPoint) {
+        // Even the default drawing implementation reads attributes for these glyphs.
+        guard let textStorage, textStorage.editedMask.isEmpty, !isProcessingEditing else { return }
         super.drawBackground(forGlyphRange: glyphsToShow, at: origin)
-        guard let textStorage, let textView else { return }
+        if drawInvisibleChars {
+            let text = textStorage.mutableString
+            enumerateLineFragments(
+                forGlyphRange: glyphsToShow
+            ) { _, _, textContainer, glyphRange, _ in
+                let charRange = self.characterRange(
+                    forGlyphRange: glyphRange,
+                    actualGlyphRange: nil
+                )
 
-        var gutterRect: CGRect = .zero
-        var paraNumber = 0
-        var paraRange: NSRange?
-        var paraHeight: CGFloat = 0
-        let text = textStorage.mutableString
+                guard charRange.location <= text.length,
+                      charRange.length <= text.length - charRange.location else { return }
 
-        if indexRectsNeedUpdate {
-            indexRects.removeAll()
-            indexRectsNeedUpdate = false
-        }
-
-        enumerateLineFragments(
-            forGlyphRange: glyphsToShow
-        ) { rect, _, textContainer, glyphRange, _ in
-            let charRange = self.characterRange(
-                forGlyphRange: glyphRange,
-                actualGlyphRange: nil
-            )
-
-            // Calculate line number offsets
-            if let paraRange, paraRange.contains(charRange.location) {
-                // Already calculated for this paragraph
-            } else {
-                paraRange = text.paragraphRange(for: charRange)
-                if var paraRange, charRange.location == paraRange.location {
-                    paraNumber = self.paraNumber(for: charRange, in: text)
-                    while paraRange.length > 0, text.substring(with: NSRange(
-                        location: paraRange.upperBound - 1,
-                        length: 1
-                    )).first?.isNewline ?? false {
-                        // Exclude trailing newline characters from paragraph
-                        paraRange.length -= 1
-                    }
-                    paraHeight = self.boundingRect(
-                        forGlyphRange: paraRange,
-                        in: textContainer
-                    ).height
-                    gutterRect = CGRect(
-                        x: origin.x,
-                        y: rect.origin.y + origin.y,
-                        width: self.gutterWidth,
-                        height: rect.size.height
+                func bounds(for range: NSRange) -> CGRect {
+                    let glyphs = self.glyphRange(
+                        forCharacterRange: range,
+                        actualCharacterRange: nil
                     )
-                    self.indexRects[paraNumber + 1] = gutterRect
+                    return self.boundingRect(forGlyphRange: glyphs, in: textContainer)
                 }
-            }
 
-            // Draw invisible characters
-            if self.drawInvisibleChars {
                 var lastRange: NSRange?
                 text.enumerateSubstrings(
                     in: charRange,
@@ -817,31 +909,22 @@ private final class LayoutManager: NSLayoutManager {
                         }
                         symbol = "█" // "\u{00B7}"
                     }
-                    var characterRect = self.boundingRect(
-                        forGlyphRange: range,
-                        in: textContainer
-                    )
+                    var characterRect = bounds(for: range)
                     // Workaround for CRLF being split in two
                     if characterRect.width == 0 {
                         if string == "\r" {
                             return
                         } else if string == "\n", range.location > 0 {
-                            characterRect = self.boundingRect(
-                                forGlyphRange: NSRange(
-                                    location: range.location - 1,
-                                    length: range.length + 1
-                                ),
-                                in: textContainer
-                            )
+                            characterRect = bounds(for: NSRange(
+                                location: range.location - 1,
+                                length: range.length + 1
+                            ))
                         }
                     }
                     // Workaround for spurious newline position on last line
                     if isNewline, characterRect.origin.x == 0 {
                         if let lastRange {
-                            characterRect.origin.x += self.boundingRect(
-                                forGlyphRange: lastRange,
-                                in: textContainer
-                            ).maxX
+                            characterRect.origin.x += bounds(for: lastRange).maxX
                         } else {
                             characterRect.origin.x += 5 // Magic!
                         }
@@ -854,15 +937,9 @@ private final class LayoutManager: NSLayoutManager {
                 }
             }
         }
-
-        // Add a final paragraph in case last line is blank
-        indexRects[paraNumber + 2] = gutterRect.offsetBy(
-            dx: 0,
-            dy: paraHeight
-        )
-
+        let editor = textView
         MainActor.assumeIsolated {
-            textView.updateLineNumbers()
+            editor?.updateLineNumbers()
         }
     }
 
@@ -989,7 +1066,12 @@ private extension TextView {
            string.character(at: range.location) == 10,
            string.character(at: range.location - 1) == 13
         {
-            if let prev = previousSelectedRange, prev.location > range.location {
+            let movingBackward = (previousSelectedRange?.location ?? 0) > range.location
+            if range.length == 0 {
+                // Keep an insertion point collapsed on either side of the line ending.
+                return NSRange(location: range.location + (movingBackward ? -1 : 1), length: 0)
+            }
+            if movingBackward {
                 range = NSRange(location: range.location - 1, length: range.length + 1)
             } else {
                 range = NSRange(location: range.location + 1, length: range.length - 1)
@@ -1054,6 +1136,7 @@ private extension TextView {
         guard showLineNumbers else {
             return
         }
+        layoutManager.needsLineCount = false
         let lineCount = text.lineCount
         if lineCount != self.lineCount {
             self.lineCount = lineCount
@@ -1065,6 +1148,7 @@ private extension TextView {
         guard showLineNumbers else {
             return
         }
+        layoutManager.needsLineCount = false
         let count = newText.lineCount - oldText.lineCount
         if count != 0 {
             lineCount += count
@@ -1158,7 +1242,43 @@ private final class _UITextView: UITextView {
         delegate as! TextView?
     }
 
+    private(set) var isUpdatingDictationPlaceholder = false
+    private var dictationSelections: [ObjectIdentifier: (range: NSRange, text: String)] = [:]
+
     // MARK: UIResponder
+
+    override var keyCommands: [UIKeyCommand]? {
+        let commands = [UIKeyCommand.inputUpArrow, UIKeyCommand.inputDownArrow].map {
+            let command = UIKeyCommand(
+                input: $0,
+                modifierFlags: .command,
+                action: #selector(moveToDocumentBoundary(_:))
+            )
+            if #available(iOS 15.0, *) {
+                command.wantsPriorityOverSystemBehavior = true
+            }
+            return command
+        }
+        return commands + (super.keyCommands ?? []).filter { command in
+            !commands.contains {
+                $0.input == command.input && $0.modifierFlags == command.modifierFlags
+            }
+        }
+    }
+
+    @objc private func moveToDocumentBoundary(_ command: UIKeyCommand) {
+        // Bypass system keyboard scrolling, which can interrupt long jumps
+        // and lose the caret. Resolve layout before revealing the destination.
+        let position = command.input == UIKeyCommand.inputUpArrow
+            ? beginningOfDocument : endOfDocument
+        UIView.performWithoutAnimation {
+            selectedTextRange = textRange(from: position, to: position)
+            textView?.layoutIfNeeded()
+            layoutManager.ensureLayout(for: textContainer)
+            layoutIfNeeded()
+            scrollRectToVisible(caretRect(for: position), animated: false)
+        }
+    }
 
     override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
         switch action {
@@ -1209,10 +1329,51 @@ private final class _UITextView: UITextView {
     /// This is called whenever typing
     /// It doesn't trigger shouldChangeText but does call textViewDidChange
     override func insertText(_ text: String) {
-        super.insertText(text)
+        // Some input methods skip shouldChangeText. Normalize only the insertion,
+        // so existing mixed line endings and UIKit's undo history survive the edit.
+        if let textView, textView.currentAction == nil,
+           undoManager?.isUndoing != true, undoManager?.isRedoing != true,
+           let replacement = textView.replacementFor(text)
+        {
+            super.insertText(replacement)
+        } else {
+            super.insertText(text)
+        }
     }
 
     // MARK: UITextInput
+
+    override var insertDictationResultPlaceholder: Any {
+        // UIKit replaces the selection with a placeholder without registering undo.
+        // Keep the selected text until the result can replace it in one edit.
+        let range = selectedRange
+        var original: String?
+        if range.length > 0, let selection = selectedTextRange {
+            original = text(in: selection)
+            selectedRange = NSRange(location: range.location, length: 0)
+        }
+        isUpdatingDictationPlaceholder = true
+        defer { isUpdatingDictationPlaceholder = false }
+        let placeholder = super.insertDictationResultPlaceholder
+        if let original {
+            dictationSelections[ObjectIdentifier(placeholder as AnyObject)] = (range, original)
+        }
+        return placeholder
+    }
+
+    override func removeDictationResultPlaceholder(_ placeholder: Any, willInsertResult: Bool) {
+        isUpdatingDictationPlaceholder = true
+        defer { isUpdatingDictationPlaceholder = false }
+        super.removeDictationResultPlaceholder(placeholder, willInsertResult: willInsertResult)
+
+        // The user may have moved the caret or edited the document while dictating.
+        let key = ObjectIdentifier(placeholder as AnyObject)
+        guard let (range, original) = dictationSelections.removeValue(forKey: key),
+              selectedRange == NSRange(location: range.location, length: 0),
+              range.upperBound <= textStorage.length,
+              textStorage.mutableString.substring(with: range) == original else { return }
+        selectedRange = range
+    }
 
     /// This invokes the `shouldChangeTextIn(_:replacementText:) delegate method
     /// It's not called by any of the standard typing functions
@@ -1261,39 +1422,32 @@ private final class _UITextView: UITextView {
 }
 
 private extension UITextView {
-    func unwrappedTextWidth() -> CGFloat {
-        var width: CGFloat = 0
-        let text = textStorage.string as NSString
-        let attributes = typingAttributes
-        text.enumerateSubstrings(
-            in: NSRange(location: 0, length: text.length),
-            options: [.byLines, .substringNotRequired]
-        ) { _, range, _, _ in
-            let lineWidth = text.substring(with: range).size(withAttributes: attributes).width
-            width = max(width, ceil(lineWidth))
-        }
+    func unwrappedTextWidth(using layoutManager: LayoutManager) -> CGFloat {
+        let textWidth = layoutManager.widestLineWidth(
+            in: textStorage.mutableString,
+            attributes: typingAttributes
+        )
         let textContainerInsets = textContainerInset.left + textContainerInset.right
         let lineFragmentPadding = textContainer.lineFragmentPadding * 2
-        return width + textContainerInsets + lineFragmentPadding + contentInset.left + contentInset.right
+        let contentInsets = contentInset.left + contentInset.right
+        return textWidth + textContainerInsets + lineFragmentPadding + contentInsets
     }
 
-    func sizeToFitWidth(_ width: CGFloat, in bounds: CGSize) {
-        let newSize = CGSize(
-            width: max(width, bounds.width),
-            height: bounds.height
-        )
+    func sizeToFitWidth(_ width: CGFloat, height: CGFloat, containerWidth: CGFloat) {
+        let newSize = CGSize(width: width, height: height)
         let textContainerSize = CGSize(
-            width: max(0, newSize.width - contentInset.left - contentInset.right),
+            width: containerWidth,
             height: .greatestFiniteMagnitude
         )
-        if textContainer.size != textContainerSize {
-            textContainer.size = textContainerSize
-        }
+        // Resize the view first to avoid recursive TextKit layout when opening long documents.
         if newSize != frame.size {
             frame.size = newSize
             DispatchQueue.main.async {
                 self.contentOffset.x = -self.contentInset.left
             }
+        }
+        if textContainer.size != textContainerSize {
+            textContainer.size = textContainerSize
         }
     }
 }
@@ -1322,7 +1476,6 @@ private extension UITextView {
 private final class LineNumberView: UIView {
     private var numberViews: [UILabel] = []
 
-    var gutterWidth: CGFloat = 0
     var scrollOffset: CGFloat = 0
     var indexRects: [Int: CGRect] = [:]
     var attributes: [NSAttributedString.Key: Any] = [:]
@@ -1389,7 +1542,17 @@ extension UITextInput {
 private extension String {
     /// Count the number of lines in the string
     var lineCount: Int {
-        reduce(1) { $0 + ("\r\n\n\r".contains($1) ? 1 : 0) }
+        var count = 1
+        var previousWasCR = false
+        // Match NSString's paragraph boundaries used by the gutter.
+        for unit in utf16 {
+            let isCR = unit == 0x0D
+            if isCR || (unit == 0x0A && !previousWasCR) || unit == 0x2029 {
+                count += 1
+            }
+            previousWasCR = isCR
+        }
+        return count
     }
 
     /// Compute the index for the start of the line at the specified String index
