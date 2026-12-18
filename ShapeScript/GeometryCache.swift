@@ -18,9 +18,17 @@ public extension Notification.Name {
 }
 
 public final class GeometryCache: @unchecked Sendable {
-    private let memoryCache: LRUCache<Key, CachedMesh>
+    private struct MemoryEntry {
+        let mesh: CachedMesh
+        var renderData: [Material: any Collection] = [:]
+        var variantCount = 0
+
+        // Estimate each rendering variant at the cost of its source mesh.
+        var cost: Int { mesh.estimatedCacheCost * (1 + variantCount) }
+    }
+
+    private let memoryCache: LRUCache<Key, MemoryEntry>
     private let diskCache: DiskCache?
-    private let associatedDataCache: LRUCache<Key, [Material: Any]>
     private let diskWritePolicy: DiskWritePolicy
     private let cacheCoordinationLock = NSLock()
     private var activeRefreshCount = 0
@@ -35,7 +43,6 @@ public final class GeometryCache: @unchecked Sendable {
     ) {
         self.memoryCache = LRUCache(totalCostLimit: memoryLimit)
         self.diskCache = diskCache
-        self.associatedDataCache = LRUCache(totalCostLimit: memoryLimit)
         self.diskWritePolicy = diskWritePolicy
     }
 
@@ -75,7 +82,7 @@ public extension GeometryCache {
     /// Removes all cached geometry from memory without modifying the disk cache.
     func removeAllFromMemory() {
         cacheCoordinationLock.lock()
-        removeAllMemoryValues()
+        memoryCache.removeAll()
         cacheCoordinationLock.unlock()
     }
 
@@ -93,7 +100,7 @@ public extension GeometryCache {
         }
         cacheCoordinationLock.lock()
         activeRefreshCount += 1
-        removeAllMemoryValues()
+        memoryCache.removeAll()
         cacheCoordinationLock.unlock()
         defer {
             cacheCoordinationLock.lock()
@@ -318,7 +325,7 @@ extension GeometryCache {
     /// Retrieves the cached mesh and any surface owner indices, resolving the current materials.
     subscript(builtMesh geometry: Geometry) -> CachedMesh? {
         let key = geometry.cacheKey
-        guard var cached = memoryCache.value(forKey: key) ?? diskCachedMesh(forKey: key) else {
+        guard var cached = memoryCache.value(forKey: key)?.mesh ?? diskCachedMesh(forKey: key) else {
             return nil
         }
         cached.mesh = cached.mesh.replacingMaterialIndexes(using: geometry.materialsByIndex)
@@ -343,16 +350,19 @@ extension GeometryCache {
         return succeeded
     }
 
-    subscript(associatedData geometry: Geometry) -> Any? {
+    subscript(associatedData geometry: Geometry) -> (any Collection)? {
         get {
-            associatedDataCache.value(forKey: geometry.cacheKey)?[geometry.material]
+            memoryCache.value(forKey: geometry.cacheKey)?.renderData[geometry.material]
         }
         set {
+            cacheCoordinationLock.lock()
+            defer { cacheCoordinationLock.unlock() }
             let key = geometry.cacheKey
-            if var value = associatedDataCache.value(forKey: key) {
-                value[geometry.material] = newValue
-                associatedDataCache.setValue(value, forKey: key)
-            }
+            guard var entry = memoryCache.value(forKey: key) else { return }
+            entry.variantCount -= entry.renderData[geometry.material]?.count ?? 0
+            entry.renderData[geometry.material] = newValue
+            entry.variantCount += newValue?.count ?? 0
+            memoryCache.setValue(entry, forKey: key, cost: entry.cost)
         }
     }
 
@@ -417,18 +427,11 @@ private extension GeometryCache {
         let key = geometry.cacheKey
         var cachedMeshValue = mesh
         cachedMeshValue.mesh = mesh.mesh.replacingMaterialsWithIndexes(using: geometry.indexesByMaterial)
-        memoryCache.setValue(
-            cachedMeshValue,
-            forKey: key,
-            cost: cachedMeshValue.estimatedCacheCost
-        )
-        associatedDataCache.setValue([:], forKey: key)
+        let entry = MemoryEntry(mesh: cachedMeshValue)
+        cacheCoordinationLock.lock()
+        memoryCache.setValue(entry, forKey: key, cost: entry.cost)
+        cacheCoordinationLock.unlock()
         return cachedMeshValue
-    }
-
-    func removeAllMemoryValues() {
-        memoryCache.removeAll()
-        associatedDataCache.removeAll()
     }
 
     func shouldStorePersistentMesh(_ mesh: Mesh, elapsedTime: TimeInterval) -> Bool {
@@ -444,11 +447,8 @@ private extension GeometryCache {
         guard activeRefreshCount == 0, let cachedMesh = diskCache?.value(forKey: key) else {
             return nil
         }
-        memoryCache.setValue(
-            cachedMesh,
-            forKey: key,
-            cost: cachedMesh.estimatedCacheCost
-        )
+        let entry = MemoryEntry(mesh: cachedMesh)
+        memoryCache.setValue(entry, forKey: key, cost: entry.cost)
         return cachedMesh
     }
 

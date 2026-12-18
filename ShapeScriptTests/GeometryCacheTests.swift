@@ -22,6 +22,52 @@ final class GeometryCacheTests: XCTestCase {
         super.tearDown()
     }
 
+    func testRenderDataIsEvictedWithItsMesh() throws {
+        let cost = CachedMesh(.cube()).estimatedCacheCost
+        let cache = GeometryCache(memoryLimit: 2 * cost, diskCache: nil)
+        let scene = try evaluate(parse("cube"), delegate: nil, cache: cache)
+        XCTAssertTrue(scene.build())
+        let cube = try XCTUnwrap(scene.children.first)
+        weak var resource: NSObject?
+        do {
+            let object = NSObject()
+            resource = object
+            cache[associatedData: cube] = [0: object]
+        }
+        XCTAssertNotNil(resource)
+        let other = try evaluate(parse("sphere"), delegate: nil, cache: cache)
+        XCTAssertTrue(other.build())
+        XCTAssertNil(cache[mesh: cube])
+        XCTAssertNil(resource)
+    }
+
+    func testRenderVariantsCountAgainstMemoryBudget() throws {
+        let cost = CachedMesh(.cube()).estimatedCacheCost
+        let cache = GeometryCache(memoryLimit: 2 * cost, diskCache: nil)
+        let scene = try evaluate(parse("cube"), delegate: nil, cache: cache)
+        XCTAssertTrue(scene.build())
+        let cube = try XCTUnwrap(scene.children.first)
+        cache[associatedData: cube] = [0: "first"]
+        cache[associatedData: cube] = [0: "replacement"]
+        XCTAssertEqual(cache.count, 1)
+        cache[associatedData: cube] = [0: "replacement", 1: "wireframe"]
+        XCTAssertEqual(cache.count, 0)
+        cache[associatedData: cube] = [0: "stale"]
+        XCTAssertNil(cache[associatedData: cube])
+    }
+
+    func testRenderDataCanBeCachedAfterDiskHit() throws {
+        let cache = makeCache(directory: makeTemporaryCacheDirectory(), diskWritePolicy: alwaysStoreDiskPolicy)
+        let scene = try evaluate(parse("cube"), delegate: nil, cache: cache)
+        XCTAssertTrue(scene.build())
+        let cube = try XCTUnwrap(scene.children.first)
+        cache.flushPendingDiskWrites()
+        cache.removeAllFromMemory()
+        XCTAssertNotNil(cache[mesh: cube])
+        cache[associatedData: cube] = [0: "rendered"]
+        XCTAssertEqual(cache[associatedData: cube] as? [Int: String], [0: "rendered"])
+    }
+
     func testGroupTypePreservesReleasedCacheEncoding() throws {
         let data = Data(#"{"group":{}}"#.utf8)
         let encoder = JSONEncoder()

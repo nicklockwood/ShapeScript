@@ -277,10 +277,10 @@ public final class Geometry: Hashable, @unchecked Sendable {
         path()
     }
 
-    private var _associatedData: Any?
+    private var _associatedData: (any Collection)?
 
     /// External data, e.g. SCNGeometry
-    var associatedData: Any? {
+    var associatedData: (any Collection)? {
         get {
             meshLock.lock()
             defer { meshLock.unlock() }
