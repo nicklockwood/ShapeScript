@@ -163,6 +163,22 @@ final class ImportFragmentTests: XCTestCase {
         XCTAssertTrue(geometry.children[1].merged().polygons.allSatisfy { ($0.material as? Material)?.color == .blue })
     }
 
+    func testInvalidOBJCornerDoesNotTurnAQuadIntoATriangle() throws {
+        let geometry = try XCTUnwrap(Geometry.namedOBJ("""
+        o wheel
+        v 0 0 0
+        v 1 0 0
+        v 0 1 0
+        v 0 0 1
+        f 1 0 2 3
+        f 1 bad 2 3
+        f 1 2 4
+        """, materials: [:], isCancelled: { false }))
+        guard case let .mesh(mesh) = geometry.children.first?.type else { return XCTFail("Expected a mesh") }
+        XCTAssertEqual(mesh.polygons.count, 1)
+        XCTAssertEqual(mesh.bounds.max, [1, 0, 1])
+    }
+
     func testUnnamedSTLRejectsFragment() throws {
         try withDirectory { directory in
             let url = directory.appendingPathComponent("cube.stl")

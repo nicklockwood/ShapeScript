@@ -48,9 +48,10 @@ extension Geometry {
             lines.removeAll(keepingCapacity: true)
             indices = [[Int: Int]](repeating: [:], count: 3)
         }
-        for line in sourceLines {
+        outer: for line in sourceLines {
             if isCancelled() { throw CancellationError() }
-            let parts = line.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false)[0]
+            let parts = line
+                .split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false)[0]
                 .split(whereSeparator: \.isWhitespace)
             guard let command = parts.first else { continue }
             let name = parts.dropFirst().joined(separator: " ")
@@ -83,11 +84,13 @@ extension Geometry {
                     var remapped = [String]()
                     for (kind, component) in components.prefix(3).enumerated() {
                         guard let raw = Int(component), raw != 0 else {
+                            if kind == 0 { continue outer }
                             remapped.append("")
                             continue
                         }
                         let index = raw > 0 ? raw - 1 : vertices[kind].count + raw
                         guard vertices[kind].indices.contains(index) else {
+                            if kind == 0 { continue outer }
                             remapped.append("0")
                             continue
                         }
