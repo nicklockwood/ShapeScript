@@ -122,15 +122,21 @@ extension [String: Material] {
         var name: String?
         var tints = [String: Color]()
         for line in source.components(separatedBy: .newlines) {
-            let parts = line.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false)[0]
+            let parts = line
+                .split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false)[0]
                 .split(whereSeparator: \.isWhitespace)
             guard let command = parts.first else { continue }
-            if command == "newmtl" { name = parts.dropFirst().joined(separator: " "); continue }
+            if command == "newmtl" {
+                name = parts.dropFirst().joined(separator: " ")
+                continue
+            }
             guard let name, command == "Kd" else { continue }
             let values = parts.dropFirst().compactMap { Double($0) }
-            guard values.count == 1 || values.count == 3, values.allSatisfy(\.isFinite) else { continue }
+            guard values.count == parts.count - 1, values.count == 1 || values.count == 3,
+                  values.allSatisfy(\.isFinite) else { continue }
             tints[name] = Color(
-                red: values[0], green: values.count == 1 ? values[0] : values[1],
+                red: values[0],
+                green: values.count == 1 ? values[0] : values[1],
                 blue: values.count == 1 ? values[0] : values[2]
             )
         }

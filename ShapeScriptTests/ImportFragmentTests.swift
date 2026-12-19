@@ -179,6 +179,12 @@ final class ImportFragmentTests: XCTestCase {
         XCTAssertEqual(mesh.bounds.max, [1, 0, 1])
     }
 
+    func testInvalidOBJDiffuseComponentIsNotSkipped() throws {
+        var materials = [String: Material]()
+        try materials.restoreOBJColors(from: "newmtl red\nKd 1 bad 0 0")
+        XCTAssertNil(materials["red"])
+    }
+
     func testUnnamedSTLRejectsFragment() throws {
         try withDirectory { directory in
             let url = directory.appendingPathComponent("cube.stl")
