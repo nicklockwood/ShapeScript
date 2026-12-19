@@ -41,8 +41,11 @@ extension Geometry {
         var indices = [[Int: Int]](repeating: [:], count: 3)
         var lines = [String]()
         var material: Material?
-        func flush() {
-            if let mesh = Mesh(objString: lines.joined(separator: "\n")), !mesh.isEmpty {
+        func flush() throws {
+            guard !lines.isEmpty else { return }
+            if let mesh = try Mesh(objString: lines.joined(separator: "\n"), isCancelled: isCancelled),
+               !mesh.isEmpty
+            {
                 group.meshes.append(mesh.replacing(nil, with: material))
             }
             lines.removeAll(keepingCapacity: true)
@@ -60,12 +63,12 @@ extension Geometry {
                 let kind = command == "v" ? 0 : command == "vt" ? 1 : 2
                 vertices[kind].append(parts.joined(separator: " "))
             case "o":
-                flush()
+                try flush()
                 object = Node(name.isEmpty ? nil : name)
                 root.children.append(object)
                 group = object
             case "g":
-                flush()
+                try flush()
                 if name.isEmpty || name == "off" {
                     group = object
                 } else if let existing = object.children.first(where: { $0.name == name }) {
@@ -75,11 +78,12 @@ extension Geometry {
                     object.children.append(group)
                 }
             case "usemtl":
-                flush()
+                try flush()
                 material = materials[name]
             case "f":
                 var face = [String]()
                 for vertex in parts.dropFirst() {
+                    if face.count.isMultiple(of: 1024), isCancelled() { throw CancellationError() }
                     let components = vertex.split(separator: "/", omittingEmptySubsequences: false)
                     var remapped = [String]()
                     for (kind, component) in components.prefix(3).enumerated() {
@@ -107,7 +111,7 @@ extension Geometry {
                 break
             }
         }
-        flush()
+        try flush()
         return root.geometry()
     }
 }
