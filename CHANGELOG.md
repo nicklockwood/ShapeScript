@@ -1,5 +1,24 @@
 # Change Log
 
+## [1.13.2](https://github.com/nicklockwood/ShapeScript/releases/tag/1.13.2) (2026-12-19)
+
+- Fixed `inset` ignoring paths and meshes returned by user-defined functions
+- Fixed `point` and `curve` applying transforms twice to points returned by functions
+- Fixed a crash when scaling rotations and textures returned by functions
+- Fixed material properties ignoring values returned by functions and conditionals
+- Fixed indexing, range operators and `switch` matching with function results
+- Fixed vector addition and subtraction dropping trailing components of function results
+- OBJ importer now skips faces with invalid vertex indices in named objects and groups
+- Improved cancellation when importing large OBJ faces and groups
+- OBJ importer now ignores malformed diffuse colors in material libraries
+- Fixed missing opacity maps when OBJ material library filenames contain spaces
+- Added support for importing multiple solids from a single ASCII STL file
+- Fixed detection of binary STL files whose headers start with `solid`
+- SceneKit importer now preserves light types and shadow settings
+- Reduced memory use when loading oversized textures and malformed PLY files
+- Fixed intermittent RealityKit test failures when cached textures were evicted
+- Bumped Euclid to version 0.10.15
+
 ## [1.13.1](https://github.com/nicklockwood/ShapeScript/releases/tag/1.13.1) (2026-12-18)
 
 - Fixed extrusions losing their twist when angle was negative
