@@ -130,7 +130,7 @@ extension Texture {
         guard tint != .white else { return self }
         #if canImport(CoreGraphics) && canImport(ImageIO)
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-              let image = CGImageSourceCreateImageAtIndex(source, 0, nil),
+              let image = source.textureImage(),
               let space = CGColorSpace(name: CGColorSpace.sRGB)
         else { throw CocoaError(.fileReadCorruptFile) }
         var pixels = [UInt8](repeating: 0, count: image.width * image.height * 4)
@@ -168,6 +168,20 @@ extension Texture {
 }
 
 #if canImport(CoreGraphics) && canImport(ImageIO)
+
+extension CGImageSource {
+    // Check the decoded size before Image I/O allocates a pixel buffer.
+    func textureImage(maximumPixels: Int = 8192 * 8192) -> CGImage? {
+        guard let properties = CGImageSourceCopyPropertiesAtIndex(self, 0, nil) as? [CFString: Any],
+              let width = properties[kCGImagePropertyPixelWidth] as? Int,
+              let height = properties[kCGImagePropertyPixelHeight] as? Int,
+              width > 0, height > 0, width <= maximumPixels / height,
+              let image = CGImageSourceCreateImageAtIndex(self, 0, nil),
+              image.width == width, image.height == height
+        else { return nil }
+        return image
+    }
+}
 
 extension Texture {
     static let checkerboard: Texture = {
@@ -245,9 +259,7 @@ extension Texture.Info {
         } else {
             CGImageSourceCreateWithData(data as CFData, nil)
         }
-        return source.flatMap {
-            CGImageSourceCreateImageAtIndex($0, 0, nil)
-        }
+        return source?.textureImage()
     }
 }
 

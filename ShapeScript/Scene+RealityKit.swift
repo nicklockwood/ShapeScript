@@ -630,7 +630,7 @@ private extension RealityKitEntityDescriptor {
             resource = cached
         } else {
             guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-                  var image = CGImageSourceCreateImageAtIndex(source, 0, nil)
+                  var image = source.textureImage()
             else { return nil }
             if usage == .opacity || (usage == .normal && intensity != 1) {
                 // Work on raw data, blending toward the flat normal and renormalizing before encoding.

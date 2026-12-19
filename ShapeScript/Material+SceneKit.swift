@@ -221,7 +221,7 @@ private extension SCNMaterial {
             return .color(Color(white: alpha, alpha: alpha))
         case let .texture(texture):
             guard let source = CGImageSourceCreateWithData(texture.data as CFData, nil),
-                  let image = CGImageSourceCreateImageAtIndex(source, 0, nil)
+                  let image = source.textureImage()
             else { return nil }
             var bytes = [UInt8](repeating: 0, count: image.width * image.height * 4)
             guard let context = CGContext(
@@ -265,7 +265,7 @@ private extension Texture {
     func selectingComponents(_ components: SCNColorMask) -> Texture? {
         guard components != .all else { return self }
         guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-              let image = CGImageSourceCreateImageAtIndex(source, 0, nil)
+              let image = source.textureImage()
         else { return nil }
         var bytes = [UInt8](repeating: 0, count: image.width * image.height * 4)
         guard let context = CGContext(

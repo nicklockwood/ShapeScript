@@ -235,7 +235,8 @@ final class ImportFragmentTests: XCTestCase {
                 let material = try XCTUnwrap(scene.geometry.merged().polygons.first?.material as? Material)
                 let texture = try XCTUnwrap(material.texture)
                 let source = try XCTUnwrap(CGImageSourceCreateWithData(texture.data as CFData, nil))
-                let result = try XCTUnwrap(CGImageSourceCreateImageAtIndex(source, 0, nil))
+                XCTAssertNil(source.textureImage(maximumPixels: 1))
+                let result = try XCTUnwrap(source.textureImage(maximumPixels: 2))
                 var pixels = [UInt8](repeating: 0, count: 8)
                 let context = try XCTUnwrap(CGContext(
                     data: &pixels, width: 2, height: 1, bitsPerComponent: 8, bytesPerRow: 8,
