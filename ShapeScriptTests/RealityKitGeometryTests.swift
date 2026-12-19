@@ -171,7 +171,7 @@ final class RealityKitGeometryTests: XCTestCase {
         let normal = try XCTUnwrap(converted.normal.texture)
         XCTAssertNotEqual(color.resource, normal.resource)
         let repeated = try XCTUnwrap(builtIn(material).normal.texture)
-        XCTAssertEqual(normal.resource, repeated.resource)
+        try await assertTexture(repeated.resource, matches: normal.resource, name: "normal")
         material.normals = .checkerboard.withIntensity(0.25)
         let reduced = try XCTUnwrap(builtIn(material).normal.texture)
         XCTAssertNotEqual(normal.resource, reduced.resource)
@@ -217,8 +217,8 @@ final class RealityKitGeometryTests: XCTestCase {
         XCTAssertEqual(Color(converted.emissiveColor.color), .black)
         XCTAssertEqual(Double(opacity.scale), 0.48, accuracy: 1e-6)
         XCTAssertEqual(Color(converted.baseColor.tint).toLinear().red, 0.8, accuracy: 1e-6)
-        XCTAssertEqual(base.resource, glow.resource)
-        XCTAssertEqual(roughness.resource, metallic.resource)
+        try await assertTexture(glow.resource, matches: base.resource, name: "emission")
+        try await assertTexture(metallic.resource, matches: roughness.resource, name: "metallic")
         XCTAssertNotEqual(base.resource, roughness.resource)
         XCTAssertNotEqual(mask.resource, roughness.resource)
         let references = try await scene(vertexColors: true).realityKitEntityReferences()
@@ -252,11 +252,22 @@ final class RealityKitGeometryTests: XCTestCase {
         case let .textureResource(resource): actual = resource
         default: return XCTFail("Missing texture: \(name)", file: file, line: line)
         }
+        try await assertTexture(actual, matches: expected, name: name, file: file, line: line)
+    }
+
+    // Cache eviction and shader parameter lookup can both yield a new resource for the same image.
+    @available(macOS 15.0, iOS 18.0, tvOS 26.0, visionOS 2.0, *)
+    @MainActor private func assertTexture(
+        _ actual: TextureResource,
+        matches expected: TextureResource,
+        name: String,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) async throws {
         guard actual.width == expected.width, actual.height == expected.height else {
             return XCTFail("Unexpected dimensions for \(name)", file: file, line: line)
         }
 
-        // A shader parameter can return a different TextureResource wrapper for the same image.
         let device = try XCTUnwrap(MTLCreateSystemDefaultDevice(), file: file, line: line)
         let actualBytes = try await textureBytes(actual, format: .rgba8Unorm, bytesPerPixel: 4, device: device)
         let expectedBytes = try await textureBytes(expected, format: .rgba8Unorm, bytesPerPixel: 4, device: device)
