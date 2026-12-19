@@ -1917,7 +1917,7 @@
 			repositoryURL = "https://github.com/nicklockwood/Euclid.git";
 			requirement = {
 				kind = upToNextMinorVersion;
-				minimumVersion = 0.10.14;
+				minimumVersion = 0.10.15;
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */

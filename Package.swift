@@ -18,7 +18,7 @@ let package = Package(
     dependencies: [
         .package(
             url: "https://github.com/nicklockwood/Euclid.git",
-            .upToNextMinor(from: "0.10.14")
+            .upToNextMinor(from: "0.10.15")
         ),
         .package(
             url: "https://github.com/nicklockwood/LRUCache.git",
