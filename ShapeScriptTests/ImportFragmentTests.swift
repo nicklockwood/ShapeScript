@@ -197,6 +197,23 @@ final class ImportFragmentTests: XCTestCase {
 
     #if canImport(SceneKit)
 
+    func testSceneKitLightTypesRoundTrip() throws {
+        for type in [SCNLight.LightType.ambient, .directional, .omni, .spot] {
+            let node = SCNNode()
+            let source = SCNLight()
+            source.type = type
+            source.castsShadow = false
+            source.spotOuterAngle = 0
+            node.light = source
+            let geometry = try Geometry(node)
+            guard case let .light(light) = geometry.type else { return XCTFail("Expected a light") }
+            XCTAssertTrue(light.penumbra.isFinite)
+            let result = SCNLight(light)
+            XCTAssertEqual(result.type, type)
+            XCTAssertFalse(result.castsShadow)
+        }
+    }
+
     func testOBJMissingMaterialLibraryStillImportsGeometry() throws {
         try withDirectory { directory in
             let url = directory.appendingPathComponent("missing.obj")

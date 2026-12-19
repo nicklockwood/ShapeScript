@@ -498,13 +498,15 @@ private extension Geometry {
                 height: nil
             ))
         } else if let scnLight = scnNode.light {
+            let outerAngle = Double(scnLight.spotOuterAngle)
+            let innerAngle = Double(scnLight.spotInnerAngle)
             type = .light(Light(
-                position: transform.translation,
-                orientation: transform.rotation,
+                position: [.ambient, .directional].contains(scnLight.type) ? nil : transform.translation,
+                orientation: [.ambient, .omni].contains(scnLight.type) ? nil : transform.rotation,
                 color: Color(scnLight.color).withAlphaComponent(scnLight.intensity / 1000),
-                spread: .degrees(scnLight.spotOuterAngle),
-                penumbra: 1 - max(0, min(1, Double(scnLight.spotInnerAngle / scnLight.spotOuterAngle))),
-                shadowOpacity: Color(scnLight.shadowColor).alpha
+                spread: .degrees(outerAngle),
+                penumbra: outerAngle > 0 ? 1 - max(0, min(1, innerAngle / outerAngle)) : 0,
+                shadowOpacity: scnLight.castsShadow ? Color(scnLight.shadowColor).alpha : 0
             ))
         } else if let scnGeometry = scnNode.geometry {
             @Sendable func applyingOpacity(to material: Material) -> Material {
