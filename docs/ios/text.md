@@ -343,7 +343,7 @@ The filename can be constructed dynamically by using the [string interpolation](
 
 ```swift
 for n in 1 to 5 {
-    texture "font" n ".ttf"
+    font "font" n ".ttf"
     text "Hello, World!"
     translate 0 -1 0
 }
