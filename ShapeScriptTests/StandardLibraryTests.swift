@@ -1979,6 +1979,33 @@ final class StandardLibraryTests: XCTestCase {
         XCTAssertEqual(delegate.log, [Path.square(size: 0.5)])
     }
 
+    func testInsetPathReturnedByFunction() throws {
+        let scene = try evaluate(parse("""
+        define bodyPath(s) { square { size s } }
+        difference {
+            bodyPath(4)
+            inset bodyPath(4) 1
+        }
+        """), delegate: nil)
+        let path = try XCTUnwrap(scene.children.first?.path())
+        XCTAssertEqual(path.subpaths.map(\.bounds.size.x).sorted(), [2, 4])
+    }
+
+    func testInsetFunctionResultsApplyTranslationOnce() throws {
+        let scene = try evaluate(parse("""
+        define shapes() {
+            square
+            cube
+        }
+        translate 3
+        inset shapes() 0.25
+        """), delegate: nil)
+        XCTAssertEqual(scene.children.map { $0.exactBounds(with: $0.transform) }, [
+            Bounds(min: [2.75, -0.25, 0], max: [3.25, 0.25, 0]),
+            Bounds(min: [2.75, -0.25, -0.25], max: [3.25, 0.25, 0.25]),
+        ])
+    }
+
     func testInsetPathList() {
         let program = """
         print inset (

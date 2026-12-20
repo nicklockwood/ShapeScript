@@ -644,6 +644,8 @@ extension Symbols {
             let inset = values[1].doubleValue
             func process(_ value: ShapeScript.Value) -> [ShapeScript.Value] {
                 switch value {
+                case let .pretransformed(value):
+                    return process(value).map { .pretransformed($0) }
                 case let .path(path):
                     return [.path(path.inset(
                         by: inset,
