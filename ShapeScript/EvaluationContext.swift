@@ -630,15 +630,16 @@ extension EvaluationContext {
     private func fontWithStyleModifiers(_ name: String, at location: SourceLocation?) throws -> String? {
         #if canImport(CoreText)
         let modifiers: [String: CTFontSymbolicTraits] = [
+            "normal": [], "regular": [],
             "bold": .traitBold, "italic": .traitItalic, "oblique": .traitItalic,
         ]
         var words = name.split(whereSeparator: \.isWhitespace)
-        var traits: CTFontSymbolicTraits = []
+        var styles = [CTFontSymbolicTraits]()
         while let word = words.last, let trait = modifiers[word.lowercased()] {
-            traits.insert(trait)
+            styles.append(trait)
             words.removeLast()
         }
-        guard !traits.isEmpty else { return nil }
+        guard !styles.isEmpty else { return nil }
         let baseName = words.last.map { String(name[..<$0.endIndex]) } ?? ""
         guard let base = try baseName.isEmpty ? currentFont : matchingFont(baseName, at: location) else {
             return nil
@@ -647,7 +648,10 @@ extension EvaluationContext {
 
         let font = CTFontCreateWithName(base as CFString, 1, nil)
         let styleMask: CTFontSymbolicTraits = [.traitBold, .traitItalic]
-        let style = CTFontGetSymbolicTraits(font).intersection(styleMask).union(traits)
+        var style = CTFontGetSymbolicTraits(font).intersection(styleMask)
+        for trait in styles.reversed() {
+            style = trait.isEmpty ? [] : style.union(trait)
+        }
         if let styled = font.withTraits(style, mask: styleMask) {
             return CTFontCopyFullName(styled) as String
         }

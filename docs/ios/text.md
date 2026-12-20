@@ -301,6 +301,8 @@ text {
 
 In this example, “Hello” is italic and “World” is bold italic. If a font family lacks the requested face, ShapeScript keeps the base face and shows a warning.
 
+Use `font "normal"` or `font "regular"` to remove both bold and italic without changing the font family. In the example above, replacing `font "bold"` with `font "normal bold"` would make “World” bold only.
+
 This script uses the `fonts` command to print the names of all available fonts in the [console](debugging.md#logging):
 
 ```swift

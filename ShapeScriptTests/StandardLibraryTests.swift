@@ -1217,6 +1217,33 @@ final class StandardLibraryTests: XCTestCase {
         XCTAssertTrue(scene.warnings.isEmpty)
     }
 
+    func testFontStyleResetPreservesTheCurrentFamily() throws {
+        for (style, expected) in [
+            ("normal", "Helvetica"),
+            ("ReGuLaR", "Helvetica"),
+            ("normal italic", "Helvetica Oblique"),
+            ("regular bold", "Helvetica Bold"),
+            ("bold normal", "Helvetica"),
+        ] {
+            let scene = try evaluate(parse("""
+            font "Courier"
+            text {
+                font "Helvetica bold italic"
+                text {
+                    font "\(style)"
+                    "Hello"
+                }
+                text " World"
+            }
+            """), delegate: nil)
+            guard case let .text(text) = scene.children.first?.type else {
+                return XCTFail("Expected text geometry")
+            }
+            XCTAssertEqual(text.text.map(\.font), [expected, "Helvetica Bold Oblique"], style)
+            XCTAssertTrue(scene.warnings.isEmpty, style)
+        }
+    }
+
     func testUnavailableFontStyleKeepsTheImportedFace() throws {
         let program = try parse("""
         font "EdgeOfTheGalaxyRegular-OVEa6.otf bold"
