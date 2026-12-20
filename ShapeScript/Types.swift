@@ -614,7 +614,7 @@ extension Value {
         }
         switch (self, type) {
         case let (.pretransformed(value), type):
-            return try value.as(type, in: context).map { Value.pretransformed($0) }
+            return try value.as(type, in: context).map { $0.pretransformed() }
         case let (.tuple(values), type) where values.count == 1:
             return try values[0].as(type, in: context)
         case let (.objectEntry(entry), .tuple(types)) where types.count == 2:

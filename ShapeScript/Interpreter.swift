@@ -1423,12 +1423,6 @@ extension EvaluationContext {
             switch value {
             case let .tuple(values), let .list(values):
                 try values.forEach(addValue)
-            case let .pretransformed(.list(values)):
-                try addValue(.list(values.map { .pretransformed($0) }))
-            case let .pretransformed(.tuple(values)):
-                try addValue(.tuple(values.map { .pretransformed($0) }))
-            case let .pretransformed(.objectEntry(entry)):
-                try addValue(.pretransformed(entry.tuple))
             default:
                 throw RuntimeErrorType.unusedValue(type: value.type)
             }
@@ -2389,7 +2383,7 @@ extension Expression {
                 }
             }
             let values = Array(context.state.children[oldChildren.count...])
-            return .list(values.map { .pretransformed($0) })
+            return .list(values.map { $0.pretransformed() })
         case let .switchcase(condition, cases, else: elseBody):
             let oldChildren = context.state.children
             defer { context.state.children = oldChildren }

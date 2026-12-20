@@ -203,9 +203,27 @@ extension Value {
         case 0:
             .void
         case 1:
-            .pretransformed(array[0])
+            array[0].pretransformed()
         default:
-            .tuple(array.map { .pretransformed($0) })
+            .tuple(array.map { $0.pretransformed() })
+        }
+    }
+
+    /// Mark only values that have already received the child transform in addValue(_:).
+    /// Collections can mix geometry with ordinary values, so mark their elements individually.
+    func pretransformed() -> Value {
+        switch self {
+        case .vector, .point, .polygon, .path, .mesh:
+            .pretransformed(self)
+        case let .tuple(values):
+            .tuple(values.map { $0.pretransformed() })
+        case let .list(values):
+            .list(values.map { $0.pretransformed() })
+        case let .objectEntry(entry):
+            .objectEntry(.init(name: entry.name, value: entry.value.pretransformed()))
+        case .color, .texture, .material, .boolean, .number, .radians, .halfturns,
+             .size, .rotation, .string, .font, .text, .range, .bounds, .object, .enumCase, .pretransformed:
+            self
         }
     }
 
@@ -287,13 +305,11 @@ extension Value {
         }
     }
 
-    /// Enforces the finiteness required by colors and textures, including inside pretransformed wrappers.
+    /// Enforces the finiteness required by colors and textures.
     func validatingIntrinsicFiniteness() throws -> Value {
         switch self {
         case .color, .texture:
             try finiteValue
-        case let .pretransformed(value):
-            try .pretransformed(value.validatingIntrinsicFiniteness())
         default:
             self
         }
@@ -382,7 +398,7 @@ extension Value {
             lhs.tuple.matches(rhs)
         case let (lhs, .objectEntry(rhs)):
             lhs.matches(rhs.tuple)
-        case let (.pretransformed(lhs), .pretransformed(rhs)):
+        case let (.pretransformed(lhs), rhs), let (lhs, .pretransformed(rhs)):
             lhs.matches(rhs)
         default:
             self == other
@@ -393,11 +409,10 @@ extension Value {
         switch self {
         case let .tuple(values), let .list(values): values
         case let .objectEntry(entry): entry.tuple.values
-        case let .pretransformed(value): value.values.map { .pretransformed($0) }
         case .color, .texture, .material, .boolean, .number,
              .radians, .halfturns, .vector, .size, .rotation,
              .string, .font, .text, .path, .mesh, .polygon, .point,
-             .bounds, .object, .range, .enumCase:
+             .bounds, .object, .range, .enumCase, .pretransformed:
             [self]
         }
     }
@@ -405,7 +420,6 @@ extension Value {
     var isObjectEntry: Bool {
         switch self {
         case .objectEntry: true
-        case let .pretransformed(value): value.isObjectEntry
         default: false
         }
     }
@@ -425,12 +439,12 @@ extension Value {
                 if case let .mesh(geometry) = value.unpretransformed(),
                    case .text = geometry.type
                 {
-                    return geometry.paths(pretransformed: true).map(Value.path)
+                    return value.materializedPathValue.values
                 }
                 return [value.materializedPathValue]
             })
         case let .pretransformed(value):
-            return .pretransformed(value.materializedPathValue)
+            return value.materializedPathValue.pretransformed()
         case let .objectEntry(entry):
             return entry.tuple.materializedPathValue
         case .color, .texture, .material, .boolean, .number, .radians, .halfturns,
@@ -495,7 +509,6 @@ extension Value {
             case let .tuple(values): try .tuple(values.map { try $0.displayValue })
             case let .list(values): try .list(values.map { try $0.displayValue })
             case let .object(values): try .object(values.mapValues { try $0.displayValue })
-            case let .pretransformed(value): try .pretransformed(value.displayValue)
             default: self
             }
         }
@@ -658,8 +671,6 @@ extension Value {
         switch self {
         case let .tuple(values) where values.count == 1:
             recursive ? values[0].unwrapped(recursive: true) : values[0]
-        case let .pretransformed(.tuple(values)) where values.count == 1:
-            .pretransformed(recursive ? values[0].unwrapped(recursive: true) : values[0])
         case .color, .texture, .material, .boolean, .number,
              .radians, .halfturns, .vector, .size, .rotation,
              .string, .font, .text, .path, .mesh, .polygon, .point,
@@ -702,8 +713,6 @@ extension [Value] {
         switch self[0] {
         case let .tuple(values):
             return recursive ? values.unwrapped(recursive: true) : values
-        case let .pretransformed(.tuple(values)):
-            return (recursive ? values.unwrapped(recursive: true) : values).map { .pretransformed($0) }
         case .color, .texture, .material, .boolean, .number,
              .radians, .halfturns, .vector, .size, .rotation,
              .string, .font, .text, .path, .mesh, .polygon, .point,
@@ -718,12 +727,8 @@ extension [Value] {
             switch value {
             case let .tuple(values), let .list(values):
                 recursive ? values.flattened(recursive: true) : values
-            case let .pretransformed(.tuple(values)), let .pretransformed(.list(values)):
-                (recursive ? values.flattened(recursive: true) : values).map { .pretransformed($0) }
             case let .objectEntry(entry):
                 entry.tuple.flattened(recursive: recursive)
-            case let .pretransformed(.objectEntry(entry)):
-                Value.pretransformed(entry.tuple).flattened(recursive: recursive)
             case .color, .texture, .material, .boolean, .number,
                  .radians, .halfturns, .vector, .size, .rotation,
                  .string, .font, .text, .path, .mesh, .polygon, .point,

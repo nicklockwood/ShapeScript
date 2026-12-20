@@ -1991,6 +1991,16 @@ final class StandardLibraryTests: XCTestCase {
         XCTAssertEqual(path.subpaths.map(\.bounds.size.x).sorted(), [2, 4])
     }
 
+    func testInsetArgumentsReturnedByFunction() throws {
+        let scene = try evaluate(parse("""
+        define args() { (square 0.25) }
+        translate 3
+        inset(args())
+        """), delegate: nil)
+        let shape = try XCTUnwrap(scene.children.first)
+        XCTAssertEqual(shape.exactBounds(with: shape.transform), Bounds(min: [2.75, -0.25, 0], max: [3.25, 0.25, 0]))
+    }
+
     func testInsetFunctionResultsApplyTranslationOnce() throws {
         let scene = try evaluate(parse("""
         define shapes() {

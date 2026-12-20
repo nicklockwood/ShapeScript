@@ -144,9 +144,13 @@ final class TypesystemTests: XCTestCase {
         )
     }
 
-    func testUnpretransformedPreservesTupleStructure() {
-        let value = Value.tuple([.pretransformed(1), .pretransformed(2)])
-        XCTAssertEqual(value.unpretransformed(), .tuple([1, 2]))
+    func testPretransformedOnlyMarksGeometryInCollections() {
+        let point = Value.point(.point(1, 2))
+        let value = Value.tuple([1, .list([point, .color(.red)])])
+        let result = value.pretransformed()
+        XCTAssertEqual(result, .tuple([1, .list([.pretransformed(point), .color(.red)])]))
+        XCTAssertEqual(result.pretransformed(), result)
+        XCTAssertEqual(result.unpretransformed(), value)
     }
 
     func testOptionalValueTypeIsSubtypeOfWrappedType() {

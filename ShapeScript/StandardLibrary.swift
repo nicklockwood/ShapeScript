@@ -645,7 +645,7 @@ extension Symbols {
             func process(_ value: ShapeScript.Value) -> [ShapeScript.Value] {
                 switch value {
                 case let .pretransformed(value):
-                    return process(value).map { .pretransformed($0) }
+                    return process(value).map { $0.pretransformed() }
                 case let .path(path):
                     return [.path(path.inset(
                         by: inset,
@@ -671,22 +671,13 @@ extension Symbols {
 
     static let points: Symbols = [
         "point": .function(.finite(.point), .point) { parameter, context in
-            guard case .point(var point, let detail) = parameter.unpretransformed() else {
-                preconditionFailure("Expected a point")
-            }
-            point.color = point.color ?? context.state.material.color
-            return .point(point, detail: detail)
+            context.pathPoint(parameter)
         },
     ]
 
     static let pathPoints: Symbols = _merge(points, [
         "curve": .command(.finite(.point)) { parameter, context in
-            guard case .point(var point, let detail) = parameter.unpretransformed() else {
-                preconditionFailure("Expected a point")
-            }
-            point.color = point.color ?? context.state.material.color
-            point.isCurved = true
-            try context.addValue(.point(point, detail: detail))
+            try context.addValue(context.pathPoint(parameter, curved: true))
         },
     ])
 
@@ -1027,6 +1018,18 @@ extension EvaluationContext {
 }
 
 private extension EvaluationContext {
+    func pathPoint(_ value: Value, curved: Bool = false) -> Value {
+        if case let .pretransformed(value) = value {
+            return pathPoint(value, curved: curved).pretransformed()
+        }
+        guard case .point(var point, let detail) = value else {
+            preconditionFailure("Expected a point")
+        }
+        point.color = point.color ?? state.material.color
+        if curved { point.isCurved = true }
+        return .point(point, detail: detail)
+    }
+
     var textValues: [TextValue] {
         state.children.compactMap { value in
             if case let .text(text) = value.unpretransformed() { return text }

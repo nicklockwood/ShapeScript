@@ -914,7 +914,7 @@ extension Value {
 
     func member(_ name: String, isCancelled: @escaping CancellationHandler) throws -> Value? {
         if case let .pretransformed(value) = self {
-            return try value.member(name, isCancelled: isCancelled).map { .pretransformed($0) }
+            return try value.member(name, isCancelled: isCancelled).map { $0.pretransformed() }
         }
         if name == "value", case let .enumCase(value) = unwrapped(recursive: true) {
             return try value.memberValue
@@ -1022,7 +1022,7 @@ extension Value {
             default: return entry.tuple[name, isCancelled]
             }
         case let .pretransformed(value):
-            return value._member(name, isCancelled).map { .pretransformed($0) }
+            return value._member(name, isCancelled).map { $0.pretransformed() }
         case .boolean, .number, .radians, .halfturns:
             return nil
         }
@@ -1083,7 +1083,7 @@ extension Value {
         case let .range(range):
             return range[index].map(Value.number)
         case let .pretransformed(value):
-            return value[index].map { .pretransformed($0) }
+            return value[index].map { $0.pretransformed() }
         case .boolean, .texture, .number, .radians, .halfturns, .material, .rotation,
              .string, .font, .text, .path, .mesh, .polygon, .point, .bounds, .object, .enumCase:
             return nil

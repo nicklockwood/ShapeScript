@@ -6437,6 +6437,94 @@ final class InterpreterTests: XCTestCase {
         XCTAssertNoThrow(try evaluate(parse(program), delegate: nil))
     }
 
+    func testMaterialPropertiesAcceptFunctionAndConditionalResults() throws {
+        let delegate = TestDelegate()
+        _ = try evaluate(parse("""
+        define tint() { red }
+        define amount() { 0.5 }
+        color tint()
+        opacity amount()
+        glow if true { green } else { red }
+        roughness amount()
+        metallicity amount()
+        print color opacity glow roughness metallicity
+        """), delegate: delegate)
+        XCTAssertEqual(delegate.log, [Color.red, 0.5, Color.green, 0.5, 0.5])
+    }
+
+    func testScaleRotationAndTextureReturnedByFunctions() throws {
+        let delegate = TestDelegate()
+        _ = try evaluate(parse("""
+        define turn() { rotation 0.5 0 1 0 }
+        define pattern() { import "Stars1.jpg" }
+        print turn() / 2
+        print pattern() * 0.5
+        """), delegate: delegate)
+        let turn = try XCTUnwrap(Rotation(axis: .unitY, angle: .halfturns(0.5)))
+        let texture = try Texture.file(
+            name: "Stars1.jpg", url: testsDirectory.appendingPathComponent("Stars1.jpg"), intensity: 0.5
+        )
+        XCTAssertEqual(delegate.log, [turn * 0.5, texture])
+    }
+
+    func testIndexAndRangeReturnedByFunctions() throws {
+        let delegate = TestDelegate()
+        _ = try evaluate(parse("""
+        define indices() { 0 to 1 }
+        define index() { 1 }
+        define values 10 20 30
+        print values[index()]
+        print values[indices()]
+        print (index() in indices())
+        print (indices() step 0.5)
+        """), delegate: delegate)
+        let range = try XCTUnwrap(RangeValue(from: 0, to: 1, step: 0.5))
+        XCTAssertEqual(delegate.log, [20, 10, 20, true, range])
+    }
+
+    func testSwitchMatchesFunctionResults() throws {
+        let delegate = TestDelegate()
+        _ = try evaluate(parse("""
+        define index() { 1 }
+        define location() { point 0 1 }
+        switch index() {
+            case 1 print "literal"
+        }
+        switch 1 {
+            case index() print "function"
+        }
+        switch location() {
+            case (point 0 1) print "point"
+        }
+        """), delegate: delegate)
+        XCTAssertEqual(delegate.log, ["literal", "function", "point"])
+    }
+
+    func testTupleReturnedByFunctionPreservesComponents() throws {
+        let delegate = TestDelegate()
+        _ = try evaluate(parse("""
+        define values() { (1 2 3) }
+        print values() + (1 2)
+        print (2 in values())
+        """), delegate: delegate)
+        XCTAssertEqual(delegate.log, [2, 4, 3, true])
+    }
+
+    func testPointAndCurveApplyFunctionResultTransformOnce() throws {
+        for command in ["point", "curve"] {
+            let scene = try evaluate(parse("""
+            define location() { point 1 2 }
+            path {
+                translate 3
+                \(command) location()
+                point 0 3
+            }
+            """), delegate: nil)
+            let path = try XCTUnwrap(scene.children.first?.path())
+            XCTAssertEqual(path.points.first?.position, Vector(4, 2), command)
+        }
+    }
+
     func testCustomFunctionDoesntDoubleApplyTransform() {
         let program = """
         define foo() {
