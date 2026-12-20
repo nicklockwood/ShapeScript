@@ -233,7 +233,7 @@ Unlike most shapes, which are positioned relative to their center, text is posit
 
 ![Default text alignment](../images/text-default.png)
 
-Use `alignment` to place the text relative to its origin. The first argument is the horizontal alignment. If you supply a second argument, it sets the vertical alignment.
+Use `alignment` to place the text relative to its origin. The first argument is the horizontal alignment. If you supply a second argument, it sets the vertical alignment:
 
 ```swift
 fill text {
@@ -250,7 +250,7 @@ Use `leading` or `trailing` to align with the start or end of the text's reading
 
 ## Text Along a Path
 
-Use `along` to lay out text on a path. Each line scales to fit the length of the path. The letters keep their proportions and rotate to follow the baseline.
+Use `along` to lay out text on a path. Each line scales to fit the length of the path. The letters keep their proportions and rotate to follow the baseline:
 
 ```swift
 text {
@@ -282,11 +282,34 @@ fill text "Hello World"
 
 **Note:** Some fonts are inherently much more detailed than others, and the text may take extra time to generate. You may want to set the [detail](options.md#detail) option to a lower value for text than you would for other geometry.
 
-You can use an installed font name or a generic family such as `serif` (Times), `sans-serif` (Helvetica), or `monospace` (Courier).
+Font names are case-insensitive. You can use the name of an installed font or a generic family such as `serif` (Times), `sans-serif` (Helvetica), or `monospace` (Courier).
 
 Separate font names with commas to provide fallbacks. For example, `font "Menlo, monospace"` uses Menlo if it’s available and Courier otherwise. If none of the names match, ShapeScript uses the default font and shows a warning.
 
-Font names and style keywords are case-insensitive. Use `font "Times bold italic"` to select a styled face, or use `font "bold"` or `font "italic"` to add a style to the current font. You can also spell `italic` as `oblique`.
+The `fonts` command returns a list of available font names. This script prints them in the [console](debugging.md#logging):
+
+```swift
+for name in fonts {
+    print name
+}
+```
+
+You can also preview the fonts. This script displays the first ten names as 3D text, each in its own typeface:
+
+```swift
+detail 8
+for name in fonts[0 to 9] {
+    font name
+    fill text font.name
+    translate 0 -1
+}
+```
+
+![Fonts](../images/fonts.png)
+
+### Font Styles
+
+Use `font "Times bold italic"` to select a styled face, or use `font "bold"` or `font "italic"` to add a style to the current font. Style keywords are case-insensitive, and you can also spell `italic` as `oblique`:
 
 ```swift
 font "Times italic"
@@ -303,28 +326,11 @@ In this example, “Hello” is italic and “World” is bold italic. If a font
 
 Use `font "normal"` or `font "regular"` to remove both bold and italic without changing the font family. In the example above, replacing `font "bold"` with `font "normal bold"` would make “World” bold only.
 
-This script uses the `fonts` command to print the names of all available fonts in the [console](debugging.md#logging):
+Use `font "default"` to reset both the font family and style, or `font "default italic"` to select the italic face of the default font.
 
-```swift
-for name in fonts {
-    print font.name
-}
-```
+### Font Files
 
-And this script displays the first ten font names as 3D text, with each name rendered in the appropriate typeface:
-
-```swift
-detail 8
-for name in fonts[0 to 9] {
-    font name
-    fill text font.name
-    translate 0 -1
-}
-```
-
-![Fonts](../images/fonts.png)
-
-If you wish to load a font file directly, without installing it on your system, you can pass the filename or path to the `font` command instead of the font name:
+You can load a font without installing it by passing the filename or path to the `font` command:
 
 ```swift
 font "filename.ttf"

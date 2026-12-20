@@ -639,12 +639,20 @@ extension EvaluationContext {
             styles.append(trait)
             words.removeLast()
         }
-        guard !styles.isEmpty else { return nil }
         let baseName = words.last.map { String(name[..<$0.endIndex]) } ?? ""
-        guard let base = try baseName.isEmpty ? currentFont : matchingFont(baseName, at: location) else {
+        let base: String
+        if baseName.lowercased() == "default" {
+            base = ""
+            if styles.isEmpty { return base }
+        } else if styles.isEmpty {
             return nil
+        } else if baseName.isEmpty {
+            base = currentFont
+        } else {
+            guard let font = try matchingFont(baseName, at: location) else { return nil }
+            if font.isEmpty { return font }
+            base = font
         }
-        if !baseName.isEmpty, base.isEmpty { return base }
 
         let font = CTFontCreateWithName(base as CFString, 1, nil)
         let styleMask: CTFontSymbolicTraits = [.traitBold, .traitItalic]

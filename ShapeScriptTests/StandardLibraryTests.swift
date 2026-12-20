@@ -1244,6 +1244,24 @@ final class StandardLibraryTests: XCTestCase {
         }
     }
 
+    func testDefaultFontResetsFamilyAndStyle() throws {
+        let delegate = TestDelegate()
+        let scene = try evaluate(parse("""
+        print font.name
+        font "italic"
+        print font.name
+        font "monospace bold"
+        font "DeFaUlT"
+        print font.name
+        font "monospace bold"
+        font "default italic"
+        print font.name
+        """), delegate: delegate)
+        XCTAssertEqual(delegate.log.count, 4)
+        XCTAssertEqual(delegate.log.prefix(2), delegate.log.suffix(2))
+        XCTAssertTrue(scene.warnings.isEmpty)
+    }
+
     func testUnavailableFontStyleKeepsTheImportedFace() throws {
         let program = try parse("""
         font "EdgeOfTheGalaxyRegular-OVEa6.otf bold"
