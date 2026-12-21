@@ -497,11 +497,30 @@ final class CSGImportTests: XCTestCase {
         let em = try mesh(#"linear_extrude(1) text("H", font="Helvetica", size=99, em=10);"#)
         let scaled = try mesh(#"linear_extrude(1) text("H", font="Helvetica", size=7.2);"#)
         XCTAssertEqual(em, scaled)
-        let down = try mesh(#"linear_extrude(1) text("HHH", font="Helvetica", direction="ttb");"#)
-        let up = try mesh(#"linear_extrude(1) text("HHH", font="Helvetica", direction="btt");"#)
-        XCTAssertLessThan(down.bounds.min.y, 0)
-        XCTAssertGreaterThan(up.bounds.max.y, down.bounds.max.y)
+        let down = try mesh(#"linear_extrude(1) text("Wi", font="Helvetica", direction="ttb");"#)
+        let up = try mesh(#"linear_extrude(1) text("Wi", font="Helvetica", direction="btt");"#)
+        let reversed = try mesh(#"linear_extrude(1) text("iW", font="Helvetica", direction="ttb");"#)
+        XCTAssertEqual(up, reversed)
+        XCTAssertNotEqual(down, up)
+        XCTAssertLessThan(down.bounds.max.y, 0)
+        XCTAssertEqual(down.bounds.center.x, 0, accuracy: 0.1)
         XCTAssertEqual(down.bounds.size.y, up.bounds.size.y, accuracy: 1e-8)
+    }
+
+    func testVerticalTextAlignmentAndSpacing() throws {
+        func bounds(_ options: String) throws -> Bounds {
+            try mesh(#"linear_extrude(1) text("Wi", font="Helvetica", direction="ttb", \#(options));"#).bounds
+        }
+        let top = try bounds("spacing=1")
+        let centered = try bounds(#"valign="center", halign="center""#)
+        let bottom = try bounds(#"valign="bottom", halign="right""#)
+        let spaced = try bounds(#"spacing=2, halign="left""#)
+        XCTAssertEqual(centered.center.x, top.center.x, accuracy: 1e-8)
+        XCTAssertEqual(centered.center.y, (top.center.y + bottom.center.y) / 2, accuracy: 1e-8)
+        XCTAssertEqual(spaced.min.x, 0, accuracy: 1e-8)
+        XCTAssertEqual(bottom.max.x, 0, accuracy: 1e-8)
+        XCTAssertEqual(spaced.max.y, top.max.y, accuracy: 1e-8)
+        XCTAssertGreaterThan(spaced.size.y, top.size.y)
     }
 
     func testTextAlignment() throws {

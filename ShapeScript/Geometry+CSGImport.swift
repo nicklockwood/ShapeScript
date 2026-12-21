@@ -1318,31 +1318,34 @@ private struct CSGImporter {
                 direction: direction, language: language, script: script
             )
             let line = CTLineCreateWithAttributedString(attributedString)
-            let vertical = direction == "ttb" || direction == "btt"
-            let paths = if vertical {
-                openSCADVerticalText(
-                    attributedString, bottomToTop: direction == "btt", spacing: spacing, detail: detail,
+            let horizontal = try TextAlignment.Horizontal(rawValue: node.string(values, "halign", default: "default"))
+            let vertical = try TextAlignment.Vertical(rawValue: node.string(values, "valign", default: "default"))
+            let paths: [Path]
+            let offset: Vector
+            if direction == "ttb" || direction == "btt" {
+                let column = openSCADVerticalText(
+                    line, bottomToTop: direction == "btt", spacing: spacing, detail: detail,
                     color: material.color, isCancelled: isCancelled
                 )
+                try checkCancellation()
+                paths = column.paths
+                guard !paths.isEmpty else { return result([], material: material) }
+                let x = switch horizontal {
+                case .left: -Bounds(paths).min.x
+                case .right: -Bounds(paths).max.x
+                default: 0.0
+                }
+                offset = Vector(x, (vertical ?? .top).offset(minY: -column.advance, maxY: 0))
             } else {
-                textPaths(attributedString, spacing: spacing, detail: detail)
+                paths = textPaths(attributedString, spacing: spacing, detail: detail)
+                try checkCancellation()
+                let width = CTLineGetTypographicBounds(line, nil, nil, nil) * spacing
+                let bounds = CTLineGetBoundsWithOptions(line, .useGlyphPathBounds)
+                offset = Vector(
+                    (horizontal ?? .left).offset(for: width),
+                    (vertical ?? .baseline).offset(minY: Double(bounds.minY), maxY: Double(bounds.maxY))
+                )
             }
-            try checkCancellation()
-            let pathBounds = Bounds(paths)
-            let width = vertical ? pathBounds.size.x : CTLineGetTypographicBounds(line, nil, nil, nil) * spacing
-            let glyphBounds = CTLineGetBoundsWithOptions(line, .useGlyphPathBounds)
-            let low = vertical ? pathBounds.min.y : Double(glyphBounds.minY)
-            let high = vertical ? pathBounds.max.y : Double(glyphBounds.maxY)
-            let horizontal = try TextAlignment.Horizontal(
-                rawValue: node.string(values, "halign", default: "left")
-            )
-            let verticalAlignment = try TextAlignment.Vertical(
-                rawValue: node.string(values, "valign", default: "baseline")
-            )
-            let offset = Vector(
-                (horizontal ?? .left).offset(for: width),
-                (verticalAlignment ?? .baseline).offset(minY: low, maxY: high)
-            )
             return result(paths.translated(by: offset).scaled(by: em), material: material)
             #else
             warn("CSG text requires platform font support", at: node)
