@@ -39,6 +39,34 @@ final class SVGImportTests: XCTestCase {
 
     #if canImport(CoreText)
 
+    func testTextBaselineShiftsAreScopedAndAdditive() throws {
+        let geometry = try load(svg("""
+        <text font-size="10" y="40">H<tspan baseline-shift="0.5em">H<tspan
+            style="baseline-shift:20%">H</tspan>H</tspan>H<tspan baseline-shift="super">H</tspan><tspan
+            baseline-shift="sub">H</tspan></text>
+        """))
+        let heights = geometry.paths(pretransformed: true).flatMap(\.subpaths).map(\.bounds.min.y)
+        XCTAssertEqual(heights.count, 7)
+        guard let base = heights.first, heights.count == 7 else { return }
+        XCTAssertEqual(heights.prefix(5).map { $0 - base }, [0, 5, 7, 5, 0])
+        XCTAssertGreaterThan(heights[5], base)
+        XCTAssertLessThan(heights[6], base)
+    }
+
+    func testSVGTextBaselineAlignmentUsesFontMetrics() throws {
+        func y(_ attributes: String) throws -> Double {
+            try Bounds(load(svg("""
+            <text y="50" font-size="12" font-family="Helvetica" \(attributes)>H</text>
+            """)).paths(pretransformed: true)).min.y
+        }
+        let base = try y("")
+        let middle = try y(#"dominant-baseline="middle""#)
+        XCTAssertLessThan(middle, base)
+        XCTAssertEqual(try y(#"style="alignment-baseline:middle""#), middle)
+        XCTAssertLessThan(try y(#"dominant-baseline="text-before-edge""#), middle)
+        XCTAssertGreaterThan(try y(#"dominant-baseline="text-after-edge""#), base)
+    }
+
     func testRelativeTextLengthsUseTheFontAndViewportAxis() throws {
         func paths(_ options: String, _ content: String = "HH") throws -> [Path] {
             try load(

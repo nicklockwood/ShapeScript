@@ -724,6 +724,10 @@ private final class SVGElement {
             "font-style",
             "letter-spacing",
             "text-anchor",
+            "dominant-baseline",
+            "alignment-baseline",
+            "baseline-shift",
+            "vertical-align",
             "text-decoration",
             "text-decoration-line",
             "text-decoration-style",
@@ -1445,6 +1449,49 @@ private extension SVGElement {
         return try Self.length(value, line: line)
     }
 
+    /// SVG Y coordinates increase downwards, so the alphabetic baseline is below the top edge.
+    func baselineOffset(
+        style: [String: String],
+        font: CTFont,
+        warn: (String, SVGElement) -> Void
+    ) -> Double {
+        let alignment = style["alignment-baseline"] ?? style["dominant-baseline"] ?? "auto"
+        switch alignment {
+        case "auto", "alphabetic", "baseline", "use-script", "no-change", "reset-size": return 0
+        case "middle": return CTFontGetXHeight(font) / 2
+        case "central": return (CTFontGetAscent(font) - CTFontGetDescent(font)) / 2
+        case "text-before-edge", "text-top", "before-edge": return CTFontGetAscent(font)
+        case "text-after-edge", "text-bottom", "after-edge", "ideographic": return -CTFontGetDescent(font)
+        case "hanging": return CTFontGetAscent(font) * 0.8
+        case "mathematical": return CTFontGetXHeight(font) / 2
+        default:
+            warn("Unsupported SVG baseline '\(alignment)'", self)
+            return 0
+        }
+    }
+
+    /// Shifts accumulate across nested spans but never change the pen position of a sibling.
+    func baselineShift(
+        _ declaration: [String: String],
+        font: CTFont,
+        warn: (String, SVGElement) -> Void
+    ) throws -> Double {
+        guard let value = declaration["baseline-shift"] ?? declaration["vertical-align"] else { return 0 }
+        let size = CTFontGetSize(font)
+        switch value {
+        case "baseline", "initial", "unset": return 0
+        case "super": return size * 0.4
+        case "sub": return -size * 0.2
+        default:
+            if value.hasSuffix("%"), let percent = Double(value.dropLast()) {
+                return percent / 100 * size
+            }
+            if let offset = try? textLength(value, font: font) { return offset }
+            warn("Unsupported SVG baseline shift '\(value)'", self)
+            return 0
+        }
+    }
+
     func textPaths(
         style: [String: String],
         elements: [String: SVGElement],
@@ -1467,6 +1514,7 @@ private extension SVGElement {
         var guide: SVGTextGuide?
         var preserveSpace = false
         var rotation = 0.0
+        var runBaseline = 0.0
         struct PositionList {
             var values: [String: [Double]]
             var index = 0
@@ -1491,7 +1539,7 @@ private extension SVGElement {
                 text: NSAttributedString(attributedString: text),
                 line: line,
                 x: x,
-                y: y,
+                y: y + runBaseline,
                 rotation: rotation
             ))
             x += advance
@@ -1512,16 +1560,12 @@ private extension SVGElement {
             style inherited: [String: String],
             size parentSize: Double,
             scope parentScope: Int?,
-            decorations inheritedLines: [SVGTextDecoration]
+            decorations inheritedLines: [SVGTextDecoration],
+            baselineShift: Double = 0
         ) throws {
             if isCancelled() { throw CancellationError() }
             var style = node === self ? inherited : node.style(inheriting: inherited)
             if style["display"] == "none" || style["visibility"] == "hidden" { return }
-            for key in ["dominant-baseline", "alignment-baseline"] {
-                if node.attributes[key] != nil || style[key] != nil {
-                    warn("Unsupported SVG text attribute '\(key)'", node)
-                }
-            }
             let size: Double = if let value = style["font-size"] {
                 if value.hasSuffix("%"), let percent = Double(value.dropLast()) {
                     parentSize * percent / 100
@@ -1591,6 +1635,11 @@ private extension SVGElement {
                 NSAttributedString.Key(kCTFontAttributeName as String): font,
             ]
             let localStyle = node.style(inheriting: [:])
+            let declaration = node === self ? style : localStyle
+            let shift = try baselineShift + node.baselineShift(declaration, font: font, warn: warn)
+            let baselineOffset = node.baselineOffset(style: style, font: font, warn: warn) - shift
+            guard baselineOffset.isFinite
+            else { throw SVGImportError(message: "Invalid SVG baseline", line: node.line) }
             var scope = parentScope
             if let value = localStyle["textLength"] ?? node.attributes["textLength"] {
                 let width = try node.textLength(value, font: font)
@@ -1634,7 +1683,6 @@ private extension SVGElement {
             #endif
             var decorations = inheritedLines
             if !inheritedLines.isEmpty { hasDecoratedSpans = true }
-            let declaration = node === self ? style : localStyle
             if let value = declaration["text-decoration-line"] {
                 for token in value.lowercased().split(whereSeparator: \.isWhitespace) {
                     let line: TextDecoration
@@ -1683,7 +1731,9 @@ private extension SVGElement {
                             x += dx ?? 0
                             y += dy ?? 0
                             chunkStart = x
-                        } else if dx != nil || dy != nil || angle != 0 || rotation != 0 {
+                        } else if dx != nil || dy != nil || angle != 0 || rotation != 0 || runBaseline !=
+                            baselineOffset
+                        {
                             // Keep unpositioned text in one shaped run. Explicit character
                             // adjustments and rotations require a new glyph origin.
                             flushRun()
@@ -1691,6 +1741,7 @@ private extension SVGElement {
                             y += dy ?? 0
                         }
                         rotation = angle
+                        runBaseline = baselineOffset
                         if size > 0 {
                             if chunkAlignment == nil {
                                 let anchor: TextAlignment.Horizontal = switch style["text-anchor"] {
@@ -1718,7 +1769,10 @@ private extension SVGElement {
                     if child.name == "tspan", child.attributes["transform"] != nil {
                         warn("SVG tspan transforms are not supported", child)
                     }
-                    try append(child, style: style, size: size, scope: scope, decorations: decorations)
+                    try append(
+                        child, style: style, size: size, scope: scope,
+                        decorations: decorations, baselineShift: shift
+                    )
                 }
             }
         }
