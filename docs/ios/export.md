@@ -56,6 +56,8 @@ svg                   | Scalable Vector Graphics
 
 By selecting the SVG option, you can export your model as a 2D cross-section. Unlike the other model export formats, the SVG export option does not preserve any depth or material information, but simply takes a slice across the XY plane and captures a vector outline suitable for printing or carving by a [plotter](https://en.wikipedia.org/wiki/Plotter) or [CNC machine](https://en.wikipedia.org/wiki/Numerical_control).
 
+You can also export closed [paths](paths.md) that lie on the XY plane without filling or extruding them first. Where paths overlap, ShapeScript exports the outline of the combined shape.
+
 ## Image Formats
 
 In addition to 3D models and 2D vector paths, ShapeScript can also export rendered 2D images of your scenes. By default, images will be captured using the current camera, but you can select a different [camera view](cameras.md) from the export window.
