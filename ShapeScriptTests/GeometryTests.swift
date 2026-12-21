@@ -598,6 +598,39 @@ final class GeometryTests: XCTestCase {
         }
     }
 
+    func testVerticalTextDirectionAndAlignment() throws {
+        func paths(_ direction: String, _ options: String = "") throws -> [Path] {
+            let scene = try evaluate(parse("""
+            text {
+                font "Helvetica"
+                direction \(direction)
+                \(options)
+                "WH"
+            }
+            """), delegate: nil)
+            return try XCTUnwrap(scene.children.first).paths(pretransformed: false)
+        }
+        let down = try paths("ttb")
+        let up = try paths("btt")
+        guard down.count == 2, up.count == 2 else { return XCTFail("Expected two glyphs") }
+        XCTAssertGreaterThan(down[0].bounds.center.y, down[1].bounds.center.y)
+        XCTAssertGreaterThan(down[0].bounds.size.x, down[1].bounds.size.x)
+        XCTAssertLessThan(up[0].bounds.size.x, up[1].bounds.size.x)
+        XCTAssertEqual(Bounds(down).min.x, 0, accuracy: 1e-8)
+        let centered = try paths("ttb", "alignment center center")
+        XCTAssertEqual(Bounds(centered).center.x, 0, accuracy: 1e-8)
+        XCTAssertGreaterThan(Bounds(centered).center.y, Bounds(down).center.y)
+        let shifted = try paths("ttb", "offset 2 -1")
+        XCTAssertEqual(Bounds(shifted).min.x, 2, accuracy: 1e-8)
+        XCTAssertEqual(Bounds(shifted).min.y, Bounds(down).min.y - 1, accuracy: 1e-8)
+        let wrapped = try paths("ttb", "wrapwidth 1")
+        XCTAssertGreaterThan(wrapped[0].bounds.center.x, wrapped[1].bounds.center.x)
+        let decorated = try paths("ttb", "decoration underline")
+        XCTAssertEqual(decorated.count, 4)
+        let guided = try paths("ttb", "along path { point 0 0\npoint 0 -5 }")
+        XCTAssertGreaterThan(Bounds(guided).size.y, 4)
+    }
+
     func testTextLanguageIsScoped() throws {
         let scene = try evaluate(parse("""
         text {

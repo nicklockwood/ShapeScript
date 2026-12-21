@@ -1323,7 +1323,7 @@ private struct CSGImporter {
             let paths: [Path]
             let offset: Vector
             if direction == "ttb" || direction == "btt" {
-                let column = openSCADVerticalText(
+                let column = verticalTextColumn(
                     line, bottomToTop: direction == "btt", spacing: spacing, detail: detail,
                     color: material.color, isCancelled: isCancelled
                 )

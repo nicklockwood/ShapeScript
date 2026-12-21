@@ -9,7 +9,9 @@
 import Euclid
 
 enum TextDirection: String, CaseIterable, Codable, Sendable {
-    case natural, ltr, rtl
+    case natural, ltr, rtl, ttb, btt
+
+    var isVertical: Bool { self == .ttb || self == .btt }
 }
 
 extension Color {
@@ -396,7 +398,160 @@ extension TextDecoration {
     }
 }
 
+struct TextGuide {
+    let path: Path
+    let startOffset: Double
+    let stretchesGlyphs: Bool
+    private let edges: [LineSegment]
+    private let ends: [Double]
+
+    init(path: Path, startOffset: Double = 0, stretchesGlyphs: Bool = false) {
+        self.path = path
+        self.startOffset = startOffset
+        self.stretchesGlyphs = stretchesGlyphs
+        self.edges = path.orderedEdges
+        var distance = 0.0
+        self.ends = edges.map {
+            distance += $0.length
+            return distance
+        }
+    }
+
+    var length: Double { ends.last ?? 0 }
+    var wraps: Bool { path.isClosed && path.subpaths.count == 1 }
+
+    // Sampling an outline can extend beyond an endpoint even when the glyph midpoint is visible.
+    func frame(at distance: Double) -> (point: Vector, tangent: Vector) {
+        var distance = distance
+        if wraps {
+            distance = distance.truncatingRemainder(dividingBy: length)
+            if distance < 0 { distance += length }
+        }
+        var low = 0, high = ends.count - 1
+        while low < high {
+            let mid = (low + high) / 2
+            if ends[mid] <= distance {
+                low = mid + 1
+            } else {
+                high = mid
+            }
+        }
+        let edge = edges[low]
+        let tangent = edge.direction
+        return (edge.start + tangent * (distance - (low == 0 ? 0 : ends[low - 1])), tangent)
+    }
+}
+
+/// Lay out one column using the font's vertical glyph origins and advances.
+func verticalTextColumn(
+    _ line: CTLine,
+    bottomToTop: Bool,
+    spacing: Double = 1,
+    detail: Int,
+    color: Color? = nil,
+    guide: TextGuide? = nil,
+    offset: Vector = .zero,
+    isCancelled: CancellationHandler
+) -> (paths: [Path], advance: Double) {
+    var advance = 0.0
+    var paths = [Path]()
+    let runs = CTLineGetGlyphRuns(line) as! [CTRun]
+    let length = CTLineGetTypographicBounds(line, nil, nil, nil)
+    let scale = length > 0 ? (guide?.length ?? length) / length : 1
+    let normal = guide?.path.plane?.normal ?? .unitZ
+    guard scale.isFinite, scale > 0 else { return ([], 0) }
+    // Both directions start at the top of the column. Reverse the glyph order for BTT.
+    for run in bottomToTop ? runs.reversed() : runs {
+        let attributes = CTRunGetAttributes(run) as! [NSAttributedString.Key: Any]
+        let font = attributes[.font] as! CTFont
+        let color = color ?? (attributes[.foregroundColor] as? OSColor).map(Color.init)
+        let offset = offset + (attributes[.euclidTextOffset] as? Vector ?? .zero)
+        let count = CTRunGetGlyphCount(run)
+        let decorations = TextDecoration.allCases.filter { attributes[$0.attribute] != nil }
+        for i in 0 ..< count {
+            if isCancelled() { return ([], 0) }
+            let range = CFRange(location: bottomToTop ? count - 1 - i : i, length: 1)
+            var glyph = CGGlyph()
+            var step = CGSize.zero
+            CTRunGetGlyphs(run, range, &glyph)
+            CTRunGetAdvances(run, range, &step)
+            let width = Double(step.height == 0 ? step.width : step.height) * scale * spacing
+            let midpoint = advance + width / 2
+            advance += width
+            guard advance.isFinite, midpoint.isFinite, offset.isFinite else { return ([], 0) }
+            let transform: Transform
+            if let guide {
+                let distance = midpoint + offset.x
+                guard distance.isFinite, guide.wraps || (0 ... guide.length).contains(distance) else { continue }
+                let frame = guide.frame(at: distance)
+                let right = normal.cross(frame.tangent).normalized()
+                let rotation = Rotation(forward: frame.tangent.cross(right), up: -frame.tangent) ?? .identity
+                transform = Transform(
+                    rotation: rotation,
+                    translation: frame.point + right * offset.y + normal * offset.z
+                )
+            } else {
+                transform = .translation(offset - [0, midpoint])
+            }
+            if let outline = CTFontCreatePathForGlyph(font, glyph, nil) {
+                var origin = CGSize.zero
+                CTFontGetVerticalTranslationsForGlyphs(font, &glyph, &origin, 1)
+                let path = Path(outline, windingRule: .nonZero, detail: detail, color: color)
+                let oriented = path.faceNormal.z > 0 ? path.inverted() : path
+                let position = Vector(Double(origin.width) * scale, Double(origin.height) * scale + width / 2)
+                paths.append(oriented.scaled(by: scale).translated(by: position).transformed(by: transform))
+            }
+            for decoration in decorations where width > 0 {
+                let half = Double(CTFontGetSize(font) * CTFontGetMatrix(font).a) * scale / 2
+                let x = switch decoration {
+                case .underline: -half
+                case .overline: half
+                case .strikethrough: 0.0
+                }
+                let thickness = Double(CTFontGetUnderlineThickness(font)) * scale
+                let bar = Path.rectangle(width: thickness, height: width, color: color)
+                paths.append(bar.inverted().translated(by: [x, 0]).transformed(by: transform))
+            }
+        }
+    }
+    return (paths, advance)
+}
+
 extension NSAttributedString {
+    func verticalText(
+        along: Path?, offset: Vector, width: Double?, alignment: TextAlignment,
+        direction: TextDirection, detail: Int, isCancelled: CancellationHandler
+    ) -> [Path] {
+        let guide = along.flatMap { path -> TextGuide? in
+            let guide = TextGuide(path: path)
+            return guide.length > 0 && guide.length.isFinite ? guide : nil
+        }
+        var paths = [Path]()
+        var x = 0.0
+        for line in textLines(width: width, isCancelled: isCancelled) {
+            if isCancelled() { return [] }
+            let column = verticalTextColumn(
+                line, bottomToTop: direction == .btt, detail: detail, guide: guide,
+                offset: guide == nil ? .zero : offset + [0, x], isCancelled: isCancelled
+            )
+            if guide == nil {
+                let y = alignment.vertical.offset(minY: -column.advance, maxY: 0)
+                paths += column.paths.translated(by: [x, y])
+            } else {
+                paths += column.paths
+            }
+            var ascent = CGFloat.zero, descent = CGFloat.zero, leading = CGFloat.zero
+            CTLineGetTypographicBounds(line, &ascent, &descent, &leading)
+            let start = CTLineGetStringRange(line).location
+            let style = attribute(.paragraphStyle, at: start, effectiveRange: nil) as? NSParagraphStyle
+            x -= Double(ascent + descent + leading + (style?.lineSpacing ?? 0))
+        }
+        guard guide == nil, !paths.isEmpty else { return paths }
+        let bounds = Bounds(paths)
+        let shift = alignment.horizontal.offset(for: bounds.size.x) - bounds.min.x
+        return paths.translated(by: offset + [shift, 0])
+    }
+
     convenience init(_ text: [TextValue], direction: TextDirection = .natural) {
         let attributedString = NSMutableAttributedString()
         for text in text {
@@ -460,6 +615,9 @@ extension NSAttributedString {
             font = CTFontCreateWithName(fontName, 1, nil)
         }
         var attributes = [NSAttributedString.Key.font: font as Any]
+        if direction.isVertical {
+            attributes[.init(kCTVerticalFormsAttributeName as String)] = true
+        }
         if let language, !language.isEmpty {
             attributes[.init(kCTLanguageAttributeName as String)] = language
         }
@@ -522,11 +680,13 @@ struct TextMetrics {
             var a = CGFloat.zero, d = CGFloat.zero, l = CGFloat.zero
             let length = CTLineGetTypographicBounds(line, &a, &d, &l)
             var factor = 1.0
-            if fitWidth > 0 {
+            if direction.isVertical, fitWidth > 0, length > 0 {
+                factor = fitWidth / length
+            } else if fitWidth > 0 {
                 let visible = length - CTLineGetTrailingWhitespaceWidth(line)
                 if visible > 0 { factor = fitWidth / visible }
             }
-            self.advance = max(advance, length * factor * abs(scale.x))
+            self.advance = max(advance, length * factor * abs(direction.isVertical ? scale.y : scale.x))
             self.ascent = max(ascent, Double(a) * factor * abs(scale.y))
             self.descent = max(descent, Double(d) * factor * abs(scale.y))
             self.leading = max(leading, Double(l) * factor * abs(scale.y))
@@ -559,6 +719,12 @@ extension Path {
     ) -> [Path] {
         #if canImport(CoreText)
         let attributedString = NSAttributedString(text, direction: direction)
+        if direction.isVertical {
+            return attributedString.verticalText(
+                along: along, offset: offset, width: width, alignment: alignment, direction: direction, detail: detail,
+                isCancelled: isCancelled
+            )
+        }
         return Path.text(
             attributedString,
             alignment: alignment,

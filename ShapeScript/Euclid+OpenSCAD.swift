@@ -716,42 +716,6 @@ func openSCADTextOptions(
     return attributed
 }
 
-func openSCADVerticalText(
-    _ line: CTLine,
-    bottomToTop: Bool,
-    spacing: Double,
-    detail: Int,
-    color: Color?,
-    isCancelled: CancellationHandler
-) -> (paths: [Path], advance: Double) {
-    var advance = 0.0
-    var paths = [Path]()
-    let runs = CTLineGetGlyphRuns(line) as! [CTRun]
-    // Both directions start at the top of the column. Reverse the glyph order for BTT.
-    for run in bottomToTop ? runs.reversed() : runs {
-        let attributes = CTRunGetAttributes(run) as NSDictionary
-        let font = attributes[kCTFontAttributeName] as! CTFont
-        let count = CTRunGetGlyphCount(run)
-        for i in 0 ..< count {
-            if isCancelled() { return ([], 0) }
-            let range = CFRange(location: bottomToTop ? count - 1 - i : i, length: 1)
-            var glyph = CGGlyph()
-            var step = CGSize.zero
-            CTRunGetGlyphs(run, range, &glyph)
-            CTRunGetAdvances(run, range, &step)
-            var origin = CGSize.zero
-            CTFontGetVerticalTranslationsForGlyphs(font, &glyph, &origin, 1)
-            if let outline = CTFontCreatePathForGlyph(font, glyph, nil) {
-                let path = Path(outline, windingRule: .nonZero, detail: detail, color: color)
-                let oriented = path.faceNormal.z > 0 ? path.inverted() : path
-                paths.append(oriented.translated(by: [Double(origin.width), Double(origin.height) - advance]))
-            }
-            advance += abs(Double(step.height == 0 ? step.width : step.height)) * spacing
-        }
-    }
-    return (paths, advance)
-}
-
 #endif
 
 extension Mesh {

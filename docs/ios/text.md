@@ -296,6 +296,20 @@ Horizontal alignment accepts `left`, `center`, `right`, `leading`, and `trailing
 
 Use `leading` or `trailing` to align with the start or end of the text's reading direction. For right-to-left text, `leading` aligns to the right edge and `trailing` aligns to the left. ShapeScript infers the direction for each paragraph by default (`direction natural`). Use `direction ltr` or `direction rtl` to set it explicitly.
 
+### Vertical Text
+
+Use `direction ttb` to read from top to bottom or `direction btt` to read from bottom to top. Both place the column below the origin. Letters stay upright, and fonts that include vertical forms can use them for punctuation.
+
+```swift
+text {
+    direction ttb
+    alignment center center
+    "Hello"
+}
+```
+
+For vertical text, `advance` measures the length of the column and `wrapwidth` limits its height. Each new column starts to the left of the preceding one.
+
 ## Language
 
 Some fonts use different forms of the same character in different languages. Use `language` with a language tag such as `"ja"` (Japanese) or `"zh-Hant"` (Traditional Chinese) to help ShapeScript choose the appropriate glyphs.

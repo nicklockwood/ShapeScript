@@ -873,50 +873,6 @@ private final class SVGElement {
 
 #if canImport(CoreText)
 
-private struct SVGTextGuide {
-    let path: Path
-    let startOffset: Double
-    let stretchesGlyphs: Bool
-    private let edges: [LineSegment]
-    private let ends: [Double]
-
-    init(path: Path, startOffset: Double, stretchesGlyphs: Bool) {
-        self.path = path
-        self.startOffset = startOffset
-        self.stretchesGlyphs = stretchesGlyphs
-        self.edges = path.orderedEdges
-        var distance = 0.0
-        self.ends = edges.map {
-            distance += $0.length
-            return distance
-        }
-    }
-
-    var length: Double { ends.last ?? 0 }
-    var wraps: Bool { path.isClosed && path.subpaths.count == 1 }
-
-    // Sampling an outline can extend beyond an endpoint even when the glyph midpoint is visible.
-    func frame(at distance: Double) -> (point: Vector, tangent: Vector) {
-        var distance = distance
-        if wraps {
-            distance = distance.truncatingRemainder(dividingBy: length)
-            if distance < 0 { distance += length }
-        }
-        var low = 0, high = ends.count - 1
-        while low < high {
-            let mid = (low + high) / 2
-            if ends[mid] <= distance {
-                low = mid + 1
-            } else {
-                high = mid
-            }
-        }
-        let edge = edges[low]
-        let tangent = edge.direction
-        return (edge.start + tangent * (distance - (low == 0 ? 0 : ends[low - 1])), tangent)
-    }
-}
-
 private struct SVGTextLength {
     static let attribute = NSAttributedString.Key("SVGTextLengthScope")
 
@@ -1026,7 +982,7 @@ private struct SVGTextChunk {
     let advance: Double
     let anchor: TextAlignment.Horizontal
     let rightToLeft: Bool
-    let guide: SVGTextGuide?
+    let guide: TextGuide?
 }
 
 private struct SVGTextGlyph {
@@ -1317,7 +1273,7 @@ private extension SVGElement {
         detail: Int,
         font: CTFont,
         warn: (String, SVGElement) -> Void
-    ) throws -> SVGTextGuide? {
+    ) throws -> TextGuide? {
         let path: Path
         var declaredLength: Double?
         if let data = attributes["path"] {
@@ -1393,7 +1349,7 @@ private extension SVGElement {
         let guide = attributes["side"] == "right" ? Path(
             subpaths: path.subpaths.reversed().map { $0.inverted() }, windingRule: path.windingRule
         ) : path
-        return SVGTextGuide(path: guide, startOffset: startOffset, stretchesGlyphs: attributes["method"] == "stretch")
+        return TextGuide(path: guide, startOffset: startOffset, stretchesGlyphs: attributes["method"] == "stretch")
     }
 
     func textLengths(_ value: String, font: CTFont, vertical: Bool) throws -> [Double] {
@@ -1515,7 +1471,7 @@ private extension SVGElement {
         var runs = [SVGTextRun]()
         var lengths = [SVGTextLength]()
         var hasDecoratedSpans = false
-        var guide: SVGTextGuide?
+        var guide: TextGuide?
         var preserveSpace = false
         var rotation = 0.0
         var runBaseline = 0.0
@@ -1597,7 +1553,7 @@ private extension SVGElement {
             }
             if ["italic", "oblique"].contains(style["font-style"] ?? "") { traits.insert(.traitItalic) }
             font = font.withTraits(traits, mask: [.traitBold, .traitItalic]) ?? font
-            var baseline: SVGTextGuide?
+            var baseline: TextGuide?
             if node.name == "textPath" {
                 guard let path = try node.textGuide(elements: elements, detail: detail, font: font, warn: warn) else {
                     return
