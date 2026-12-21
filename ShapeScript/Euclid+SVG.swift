@@ -695,6 +695,14 @@ private final class SVGElement {
 
     func style(inheriting inherited: [String: String]) -> [String: String] {
         var style = inherited
+        func set(_ key: String, _ value: String) {
+            if key == "text-decoration" {
+                style["text-decoration-line"] = value
+                style["text-decoration-style"] = nil
+            } else {
+                style[key] = value
+            }
+        }
         style.removeValue(forKey: "clip-path")
         style.removeValue(forKey: "mask")
         style.removeValue(forKey: "opacity")
@@ -716,15 +724,18 @@ private final class SVGElement {
             "font-style",
             "letter-spacing",
             "text-anchor",
+            "text-decoration",
+            "text-decoration-line",
+            "text-decoration-style",
             "direction",
             "xml:space",
         ] {
-            if let value = attributes[key] { style[key] = value }
+            if let value = attributes[key] { set(key, value) }
         }
         for declaration in (attributes["style"] ?? "").split(separator: ";") {
             let parts = declaration.split(separator: ":", maxSplits: 1)
                 .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            if parts.count == 2 { style[parts[0]] = parts[1] }
+            if parts.count == 2 { set(parts[0], parts[1]) }
         }
         for (key, value) in style where value == "inherit" {
             style[key] = inherited[key]
@@ -908,6 +919,90 @@ private struct SVGTextLength {
     var range: Range<Int>?
 }
 
+/// A decoration keeps the metrics and paint of the element that introduced it,
+/// even when a descendant changes the font or fill.
+private struct SVGTextDecoration: Equatable {
+    static let attribute = NSAttributedString.Key("SVGTextDecorations")
+
+    let line: TextDecoration
+    let height: Double
+    let thickness: Double
+    let color: Color?
+
+    init(_ line: TextDecoration, font: CTFont, color: Color?) {
+        self.line = line
+        self.color = color
+        self.thickness = CTFontGetUnderlineThickness(font)
+        self.height = switch line {
+        case .underline: CTFontGetUnderlinePosition(font)
+        case .overline: CTFontGetAscent(font) + thickness / 2
+        case .strikethrough: CTFontGetXHeight(font) / 2
+        }
+    }
+
+    /// Use the final advances, including gaps introduced by textLength.
+    func paths(
+        from start: Double,
+        to end: Double,
+        y: Double,
+        rotation: Double,
+        in chunk: SVGTextChunk,
+        isCancelled: CancellationHandler
+    ) throws -> [Path] {
+        guard end > start, thickness > 0, (abs(start) + abs(end) + abs(y) + thickness).isFinite else { return [] }
+        guard let guide = chunk.guide else {
+            let line = Path.rectangle(width: end - start, height: thickness, color: color)
+                .translated(by: [(end - start) / 2, -height])
+            let angle = rotation * .pi / 180
+            return [line.mapPoints {
+                let p = $0.position
+                return $0.withPosition([
+                    start + cos(angle) * p.x - sin(angle) * p.y,
+                    y + sin(angle) * p.x + cos(angle) * p.y,
+                ])
+            }]
+        }
+        let anchor = chunk.anchor.offset(for: guide.length, rightToLeft: chunk.rightToLeft)
+        let origin = guide.wraps ? guide.startOffset + anchor : 0
+        let lower = max(start, origin), upper = min(end, origin + guide.length)
+        guard lower < upper else { return [] }
+        var paths = [Path]()
+        var distance = 0.0
+        for subpath in guide.path.subpaths {
+            if isCancelled() { throw CancellationError() }
+            let length = subpath.length
+            let a = guide.wraps ? lower : max(0, lower - distance)
+            let b = guide.wraps ? upper : min(length, upper - distance)
+            distance += length
+            guard a < b else { continue }
+            let segment = subpath.interpolated(from: a, to: b, isCancelled: isCancelled)
+            let edges = segment.orderedEdges
+            guard let first = edges.first, let last = edges.last else { continue }
+            var top = [PathPoint](), bottom = [PathPoint]()
+            func append(_ point: Vector, _ before: Vector, _ after: Vector) {
+                let tangent = (before + after) / max(0.125, 1 + before.dot(after))
+                let normal = Vector(tangent.y, -tangent.x)
+                top.append(.point(point + normal * (height - y + thickness / 2), color: color))
+                bottom.append(.point(point + normal * (height - y - thickness / 2), color: color))
+            }
+            var previous = segment.isClosed ? last.direction : first.direction
+            for edge in edges {
+                if isCancelled() { throw CancellationError() }
+                append(edge.start, previous, edge.direction)
+                previous = edge.direction
+            }
+            if segment.isClosed {
+                paths.append(Path(top).closed())
+                paths.append(Path(bottom.reversed()).closed())
+            } else {
+                append(last.end, previous, previous)
+                paths.append(Path(top + bottom.reversed()).closed())
+            }
+        }
+        return paths
+    }
+}
+
 private struct SVGTextRun {
     let text: NSAttributedString
     let line: CTLine
@@ -929,6 +1024,7 @@ private struct SVGTextChunk {
 private struct SVGTextGlyph {
     let outline: CGPath?
     let color: Color?
+    let decorations: [SVGTextDecoration]
     let scope: Int?
     let cluster: Int
     let rotation: Double
@@ -1041,6 +1137,7 @@ private struct SVGTextLayout {
                     guard let fontValue = attributes[.font] else { continue }
                     let font = fontValue as! CTFont
                     let scope = attributes[SVGTextLength.attribute] as? Int
+                    let decorations = attributes[SVGTextDecoration.attribute] as? [SVGTextDecoration] ?? []
                     let color = (attributes[.foregroundColor] as? OSColor).map(Color.init)
                     let matrix = CTRunGetTextMatrix(runGlyphs)
                     for index in 0 ..< CTRunGetGlyphCount(runGlyphs) {
@@ -1056,7 +1153,8 @@ private struct SVGTextLayout {
                             stringIndex = string.rangeOfComposedCharacterSequence(at: stringIndex).location
                         }
                         shaped.append(SVGTextGlyph(
-                            outline: CTFontCreatePathForGlyph(font, glyph, nil), color: color, scope: scope,
+                            outline: CTFontCreatePathForGlyph(font, glyph, nil), color: color,
+                            decorations: decorations, scope: scope,
                             cluster: character + stringIndex, rotation: run.rotation, y: run.y - position.y,
                             x: origin + run.x - chunk.start + position.x, advance: advance.width
                         ))
@@ -1090,7 +1188,9 @@ private struct SVGTextLayout {
     }
 
     private mutating func applyChildren(
-        _ children: [Int], in range: Range<Int>, isCancelled: CancellationHandler
+        _ children: [Int],
+        in range: Range<Int>,
+        isCancelled: CancellationHandler
     ) throws {
         var shift = 0.0
         var start = range.lowerBound
@@ -1177,6 +1277,26 @@ private struct SVGTextLayout {
                     paths.append(path)
                 }
             }
+            // A single line can span several Core Text runs, including spaces.
+            for line in TextDecoration.allCases {
+                var index = range.lowerBound
+                while index < range.upperBound {
+                    let first = glyphs[index]
+                    index += 1
+                    guard let decoration = first.decorations.first(where: { $0.line == line }) else { continue }
+                    let start = index - 1
+                    while index < range.upperBound, first.rotation == 0, glyphs[index].rotation == 0,
+                          glyphs[index].y == first.y, glyphs[index].decorations.contains(decoration)
+                    {
+                        index += 1
+                    }
+                    let span = bounds(of: start ..< index)
+                    paths += try decoration.paths(
+                        from: span.lowerBound + x, to: span.upperBound + x, y: first.y,
+                        rotation: first.rotation, in: chunk, isCancelled: isCancelled
+                    )
+                }
+            }
         }
         return paths
     }
@@ -1185,7 +1305,9 @@ private struct SVGTextLayout {
 private extension SVGElement {
     /// Resolves a text baseline in the text element's own coordinate system.
     func textGuide(
-        elements: [String: SVGElement], detail: Int, warn: (String, SVGElement) -> Void
+        elements: [String: SVGElement],
+        detail: Int,
+        warn: (String, SVGElement) -> Void
     ) throws -> SVGTextGuide? {
         let path: Path
         var declaredLength: Double?
@@ -1316,9 +1438,13 @@ private extension SVGElement {
     }
 
     func textPaths(
-        style: [String: String], elements: [String: SVGElement], detail: Int,
+        style: [String: String],
+        elements: [String: SVGElement],
+        detail: Int,
         isCancelled: @escaping CancellationHandler,
-        applyPaint: Bool = true, paintOverride: Color? = nil, warn: (String, SVGElement) -> Void
+        applyPaint: Bool = true,
+        paintOverride: Color? = nil,
+        warn: (String, SVGElement) -> Void
     ) throws -> [Path] {
         let text = NSMutableAttributedString(string: "")
         var previousWasSpace = true
@@ -1329,6 +1455,7 @@ private extension SVGElement {
         var chunks = [SVGTextChunk]()
         var runs = [SVGTextRun]()
         var lengths = [SVGTextLength]()
+        var hasDecoratedSpans = false
         var guide: SVGTextGuide?
         var preserveSpace = false
         var rotation = 0.0
@@ -1373,7 +1500,11 @@ private extension SVGElement {
             chunkAlignment = nil
         }
         func append(
-            _ node: SVGElement, style inherited: [String: String], size parentSize: Double, scope parentScope: Int?
+            _ node: SVGElement,
+            style inherited: [String: String],
+            size parentSize: Double,
+            scope parentScope: Int?,
+            decorations inheritedLines: [SVGTextDecoration]
         ) throws {
             if isCancelled() { throw CancellationError() }
             var style = node === self ? inherited : node.style(inheriting: inherited)
@@ -1467,6 +1598,32 @@ private extension SVGElement {
             #elseif canImport(AppKit)
             attributes[.foregroundColor] = color.map(NSColor.init)
             #endif
+            var decorations = inheritedLines
+            if !inheritedLines.isEmpty { hasDecoratedSpans = true }
+            let declaration = node === self ? style : localStyle
+            if let value = declaration["text-decoration-line"] {
+                for token in value.lowercased().split(whereSeparator: \.isWhitespace) {
+                    let line: TextDecoration
+                    switch token {
+                    case "underline": line = .underline
+                    case "overline": line = .overline
+                    case "line-through": line = .strikethrough
+                    case "none", "initial", "unset", "solid": continue
+                    default:
+                        warn("Unsupported SVG text decoration '\(token)'", node)
+                        continue
+                    }
+                    decorations.removeAll { $0.line == line }
+                    decorations.append(SVGTextDecoration(line, font: font, color: color))
+                }
+            }
+            if let style = declaration["text-decoration-style"], style != "solid" {
+                warn("Unsupported SVG text decoration style '\(style)'", node)
+            }
+            if !decorations.isEmpty {
+                attributes[SVGTextDecoration.attribute] = decorations
+                for decoration in decorations { attributes[decoration.line.attribute] = 1 }
+            }
             for item in node.content {
                 switch item {
                 case let .text(value):
@@ -1538,7 +1695,7 @@ private extension SVGElement {
                         chunkStart = x
                         rotation = 0
                         previousWasSpace = true
-                        try append(child, style: style, size: size, scope: scope)
+                        try append(child, style: style, size: size, scope: scope, decorations: decorations)
                         flushChunk()
                         guide = nil
                         let endpoint = baseline.path.isClosed && baseline.path.subpaths.count == 1 ?
@@ -1556,14 +1713,14 @@ private extension SVGElement {
                     if child.attributes["transform"] != nil {
                         warn("SVG tspan transforms are not supported", child)
                     }
-                    try append(child, style: style, size: size, scope: scope)
+                    try append(child, style: style, size: size, scope: scope, decorations: decorations)
                 }
             }
         }
-        try append(self, style: style, size: 16, scope: nil)
+        try append(self, style: style, size: 16, scope: nil, decorations: [])
         flushChunk()
         let glyphDetail = max(1, detail / 8)
-        if !lengths.isEmpty || chunks.contains(where: { $0.guide?.stretchesGlyphs == true }) {
+        if hasDecoratedSpans || !lengths.isEmpty || chunks.contains(where: { $0.guide?.stretchesGlyphs == true }) {
             return try SVGTextLayout(chunks: chunks, lengths: lengths, isCancelled: isCancelled).paths(
                 chunks: chunks, detail: glyphDetail, isCancelled: isCancelled
             )

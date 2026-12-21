@@ -39,6 +39,103 @@ final class SVGImportTests: XCTestCase {
 
     #if canImport(CoreText)
 
+    func testTextDecorationsUseSVGNamesAndInlineStyles() throws {
+        func paths(_ attributes: String) throws -> [Path] {
+            try load(svg("""
+            <text font-family="Helvetica" font-size="12" fill="red" \(attributes)>H H</text>
+            """)).paths(pretransformed: true).flatMap(\.subpaths)
+        }
+        let plain = try paths("")
+        XCTAssertEqual(try paths(#"text-decoration="none""#), plain)
+        let decorated = try paths(#"text-decoration="underline overline line-through""#)
+        XCTAssertEqual(try paths(#"style="text-decoration-line: underline overline line-through""#), decorated)
+        XCTAssertEqual(
+            try paths(#"text-decoration-line="none" style="text-decoration: underline overline line-through""#),
+            decorated
+        )
+        XCTAssertEqual(decorated.count, plain.count + 3)
+        let lines = decorated.suffix(3).sorted { $0.bounds.center.y < $1.bounds.center.y }
+        let bounds = Bounds(plain)
+        for line in lines {
+            XCTAssertTrue(line.isClosed)
+            XCTAssertEqual(line.uniformVertexColor, .red)
+            XCTAssertGreaterThan(line.bounds.size.x, bounds.size.x)
+        }
+        XCTAssertLessThan(try XCTUnwrap(lines.first).bounds.max.y, bounds.min.y)
+        XCTAssertGreaterThan(try XCTUnwrap(lines.last).bounds.min.y, bounds.max.y)
+        let strike = try XCTUnwrap(lines.dropFirst().first)
+        XCTAssertTrue((bounds.min.y ... bounds.max.y).contains(strike.bounds.center.y))
+    }
+
+    func testTextDecorationsKeepTheDeclaringSpansPaintAndMetrics() throws {
+        let geometry = try load(svg("""
+        <text font-family="Helvetica" font-size="10" fill="red" text-decoration="underline">H<tspan
+          fill="blue" font-size="20" text-decoration="none">H<tspan
+          style="text-decoration:overline">H</tspan></tspan>H</text>
+        """))
+        let contours = geometry.paths(pretransformed: true).flatMap(\.subpaths)
+        XCTAssertEqual(contours.count, 6)
+        let lines = contours.suffix(2).sorted { $0.bounds.center.y < $1.bounds.center.y }
+        let underline = try XCTUnwrap(lines.first)
+        let overline = try XCTUnwrap(lines.last)
+        XCTAssertEqual(underline.uniformVertexColor, .red)
+        XCTAssertEqual(overline.uniformVertexColor, .blue)
+        XCTAssertGreaterThan(underline.bounds.size.x, Bounds(contours.prefix(4)).size.x)
+        XCTAssertEqual(overline.bounds.size.y, 2 * underline.bounds.size.y, accuracy: 1e-8)
+    }
+
+    func testDecorationsFollowAdjustedTextLengthAndAnchor() throws {
+        for mode in ["spacing", "spacingAndGlyphs"] {
+            let geometry = try load(svg("""
+            <text x="50" y="30" text-anchor="middle" textLength="60" lengthAdjust="\(mode)"
+                  text-decoration-line="line-through" font-family="Courier" font-size="10">HHH</text>
+            """))
+            let path = try XCTUnwrap(geometry.path())
+            let line = try XCTUnwrap(path.subpaths.last)
+            XCTAssertEqual(line.bounds.min.x, 20, accuracy: 1e-8)
+            XCTAssertEqual(line.bounds.max.x, 80, accuracy: 1e-8)
+            XCTAssertTrue(line.isClosed)
+            let area = Mesh.fill(path, faces: .front).surfaceArea
+            let glyphArea = path.subpaths.dropLast().reduce(0.0) { $0 + Mesh.fill($1, faces: .front).surfaceArea }
+            XCTAssertGreaterThan(area, glyphArea)
+            XCTAssertLessThan(area, glyphArea + Mesh.fill(line, faces: .front).surfaceArea)
+        }
+    }
+
+    func testDecorationsFollowBentTextPathsAndStopAtTheEnd() throws {
+        for method in ["align", "stretch"] {
+            let geometry = try load(svg("""
+            <text font-family="Courier" font-size="10"><textPath path="M10 30 H30 V50"
+                startOffset="5" method="\(method)" text-decoration="underline"
+                textLength="50" lengthAdjust="spacingAndGlyphs">HHHHH</textPath></text>
+            """))
+            let line = try XCTUnwrap(geometry.path()?.subpaths.last)
+            XCTAssertTrue(line.isClosed)
+            XCTAssertEqual(line.bounds.min.x, 15, accuracy: 1e-8)
+            XCTAssertEqual(line.bounds.min.y, 50, accuracy: 1e-8)
+            XCTAssertGreaterThan(line.bounds.size.x, 10)
+            XCTAssertGreaterThan(line.bounds.size.y, 15)
+        }
+    }
+
+    func testTextPathDecorationMatchesTheEquivalentFlatText() throws {
+        let text = try load(svg("""
+        <text font-family="Helvetica" font-size="10" text-anchor="middle" text-decoration="underline overline">
+          <textPath path="M0 30 H100" startOffset="50%">Hello</textPath>
+        </text>
+        """))
+        let flat = try load(svg("""
+        <text x="50" y="30" font-family="Helvetica" font-size="10" text-anchor="middle"
+              text-decoration="underline overline">Hello</text>
+        """))
+        let actual = text.paths(pretransformed: true).flatMap(\.subpaths)
+        let expected = flat.paths(pretransformed: true).flatMap(\.subpaths)
+        XCTAssertEqual(actual.count, expected.count)
+        for (a, b) in zip(actual.suffix(2), expected.suffix(2)) {
+            XCTAssertTrue(a.bounds.isApproximatelyEqual(to: b.bounds))
+        }
+    }
+
     func testRTLTextAnchorsUseChunkDirectionAndPathStartOffset() throws {
         func paths(_ anchor: String, onPath: Bool) throws -> [Path] {
             let glyphs = "<tspan>של</tspan><tspan fill=\"red\">ום</tspan>"
