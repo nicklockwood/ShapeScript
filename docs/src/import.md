@@ -131,7 +131,7 @@ To select named elements from a geometry value after import, use [named geometry
 
 ### OpenSCAD CSG Files
 
-ShapeScript can import [CSG files](https://github.com/openscad/openscad/wiki/CSG-File-Format) exported from OpenSCAD:
+To use an OpenSCAD model in ShapeScript, export it as a [CSG file](https://github.com/openscad/openscad/wiki/CSG-File-Format). ShapeScript can't run `.scad` files directly.
 
 ```swift
 import "Part.csg"
@@ -149,11 +149,11 @@ Not every feature of the CSG format is supported. ShapeScript may approximate or
 
 ![Imported CSG file with warning](../images/csg-import-warning.png)
 
-**Note:** ShapeScript can also open CSG files directly in the viewer, or via the [command-line tool](cli.md). See [Getting Started](getting-started.md#opening-documents) for how to open a CSG document.
+You can also open CSG files directly in the [viewer](getting-started.md#opening-documents) or via the [command-line tool](cli.md).
 
 ### SVG Files
 
-SVG files can be imported as a path or group of paths, using element IDs as geometry names. Both open and closed paths are supported. Add a [fragment identifier](https://en.wikipedia.org/wiki/URI_fragment) to the filename to load just a specific element or group:
+ShapeScript imports SVG drawings as [paths](paths.md). Append `#id` to the filename to import a single [named element or group](#named-geometry).
 
 ```swift
 import "Drawing.svg"
@@ -161,11 +161,9 @@ fill import "Drawing.svg#outline"
 extrude import "Drawing.svg#part"
 ```
 
-The SVG importer supports paths, rectangles, circles, ellipses, polygons, polylines, lines, text, transforms and local `<use>` references. The imported scale is determined by the SVG document dimensions and `viewBox`. The SVG Y axis is flipped to point upwards for consistency with the ShapeScript coordinate system. Imported shapes retain their original positions.
+ShapeScript flips the Y axis so that positive Y points upwards. You can override the imported path colors with the `color` command.
 
-SVG solid paint values use sRGB; importing them does not apply a gamma conversion. Opacity remains a linear coverage value. This is a geometry importer, not an SVG renderer: group opacity is distributed to child paths, so overlapping translucent shapes may differ from SVG group compositing. SVG filters and `color-interpolation` rendering modes are not reproduced.
-
-Fill and stroke colors are preserved as path colors, but can be overridden with the ShapeScript `color` command. Gradients, patterns, images and masks and external references are not supported. Some text formatting features are also not currently supported. Convert these to paths in an SVG editor if precise results are required.
+Images and some visual effects may be lost on import. For precise text or stroke outlines, convert them to paths in your SVG editor first.
 
 ## Text and Data
 

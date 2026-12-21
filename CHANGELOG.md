@@ -1,5 +1,22 @@
 # Change Log
 
+## [1.13.3](https://github.com/nicklockwood/ShapeScript/releases/tag/1.13.3) (2026-12-21)
+
+- Added `decoration` property for underline, overline and strikethrough in text blocks
+- Added `wordspacing` property to adjust the space between words
+- Added `direction ttb` and `direction btt` options for vertical text
+- Added `language` property to select language-specific glyphs
+- Added `font "normal"` and `font "regular"` to clear bold and italic styles
+- Added `font "default"` to reset the font family and style
+- Added `advance` property to measure text, including trailing spaces
+- Text and fonts now expose `ascent`, `descent`, `leading` and `lineheight`
+- Fixed the last letter disappearing when fitting text with extra spacing to a path
+- SVG importer now supports text decorations, vertical text and word wrapping
+- Improved font handling, spacing and baseline alignment for imported SVG text
+- Fixed positioning and alignment of vertical text imported from OpenSCAD
+- Fixed intermittent geometry cache test failures under memory pressure
+- Bumped Euclid to version 0.10.16
+
 ## [1.13.2](https://github.com/nicklockwood/ShapeScript/releases/tag/1.13.2) (2026-12-19)
 
 - Fixed `inset` ignoring paths and meshes returned by user-defined functions
