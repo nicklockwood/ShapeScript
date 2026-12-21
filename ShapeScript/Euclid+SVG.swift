@@ -1307,6 +1307,7 @@ private extension SVGElement {
     func textGuide(
         elements: [String: SVGElement],
         detail: Int,
+        font: CTFont,
         warn: (String, SVGElement) -> Void
     ) throws -> SVGTextGuide? {
         let path: Path
@@ -1371,7 +1372,7 @@ private extension SVGElement {
         if rawOffset.hasSuffix("%"), let fraction = Double(rawOffset.dropLast()) {
             startOffset = fraction / 100 * length
         } else {
-            let offset = try Self.length(rawOffset, line: line)
+            let offset = try textLength(rawOffset, font: font)
             startOffset = offset == 0 ? 0 : offset * (length / (declaredLength ?? length))
         }
         guard startOffset.isFinite else {
@@ -1387,7 +1388,7 @@ private extension SVGElement {
         return SVGTextGuide(path: guide, startOffset: startOffset, stretchesGlyphs: attributes["method"] == "stretch")
     }
 
-    func textLengths(_ value: String) throws -> [Double] {
+    func textLengths(_ value: String, font: CTFont, vertical: Bool) throws -> [Double] {
         let scanner = Scanner(string: value)
         scanner.locale = Locale(identifier: "en_US_POSIX")
         scanner.charactersToBeSkipped = nil
@@ -1399,29 +1400,36 @@ private extension SVGElement {
             guard let number = scanner.scanDouble(), number.isFinite else {
                 throw SVGImportError(message: "Invalid SVG text position list", line: line)
             }
-            let unit = scanner.scanCharacters(from: .letters) ?? ""
-            try values.append(Self.length(String(number) + unit, line: line))
+            let unit = scanner.scanString("%") ?? scanner.scanCharacters(from: .letters) ?? ""
+            try values.append(textLength(String(number) + unit, font: font, vertical: vertical))
         }
     }
 
-    func textLength(_ rawValue: String, font: CTFont, size: Double) throws -> Double {
+    func textLength(_ rawValue: String, font: CTFont, vertical: Bool = false) throws -> Double {
+        let result = try resolveTextLength(rawValue, font: font, vertical: vertical)
+        guard result.isFinite else { throw SVGImportError(message: "Invalid SVG text length", line: line) }
+        return result
+    }
+
+    private func resolveTextLength(_ rawValue: String, font: CTFont, vertical: Bool) throws -> Double {
+        let size = CTFontGetSize(font)
         let value = rawValue.trimmingCharacters(in: .whitespacesAndNewlines)
         if value.hasSuffix("%"), let fraction = Double(value.dropLast()) {
             var viewport = parent
             while let element = viewport {
                 if element.name == "svg" {
                     if let viewBox = element.attributes["viewBox"],
-                       let width = try svgNumbers(viewBox, line: element.line).dropFirst(2).first
+                       let dimension = try svgNumbers(viewBox, line: element.line).dropFirst(vertical ? 3 : 2).first
                     {
-                        return fraction / 100 * width
+                        return fraction / 100 * dimension
                     }
-                    if let width = element.attributes["width"], !width.hasSuffix("%") {
-                        return try fraction / 100 * Self.length(width, line: element.line)
+                    if let dimension = element.attributes[vertical ? "height" : "width"], !dimension.hasSuffix("%") {
+                        return try fraction / 100 * Self.length(dimension, line: element.line)
                     }
                 }
                 viewport = element.parent
             }
-            return fraction / 100 * 300
+            return fraction / 100 * (vertical ? 150 : 300)
         }
         for (unit, scale) in [("em", size), ("ex", CTFontGetXHeight(font))] where value.hasSuffix(unit) {
             if let amount = Double(value.dropLast(unit.count)) { return amount * scale }
@@ -1509,17 +1517,6 @@ private extension SVGElement {
             if isCancelled() { throw CancellationError() }
             var style = node === self ? inherited : node.style(inheriting: inherited)
             if style["display"] == "none" || style["visibility"] == "hidden" { return }
-            var lists = [String: [Double]]()
-            for key in ["x", "y", "dx", "dy", "rotate"] {
-                if let value = node.attributes[key] {
-                    lists[key] = try key == "rotate" ? svgNumbers(value, line: node.line) : node.textLengths(value)
-                }
-            }
-            positions.append(PositionList(values: lists))
-            defer { positions.removeLast() }
-            if lists["x"]?.isEmpty == false || lists["y"]?.isEmpty == false {
-                previousWasSpace = true
-            }
             for key in ["dominant-baseline", "alignment-baseline"] {
                 if node.attributes[key] != nil || style[key] != nil {
                     warn("Unsupported SVG text attribute '\(key)'", node)
@@ -1552,13 +1549,51 @@ private extension SVGElement {
             }
             if ["italic", "oblique"].contains(style["font-style"] ?? "") { traits.insert(.traitItalic) }
             font = font.withTraits(traits, mask: [.traitBold, .traitItalic]) ?? font
+            var baseline: SVGTextGuide?
+            if node.name == "textPath" {
+                guard let path = try node.textGuide(elements: elements, detail: detail, font: font, warn: warn) else {
+                    return
+                }
+                baseline = path
+                flushChunk()
+                guide = path
+                x = path.startOffset
+                y = 0
+                chunkStart = x
+                rotation = 0
+                previousWasSpace = true
+            }
+            defer {
+                if let baseline {
+                    flushChunk()
+                    guide = nil
+                    let endpoint = baseline.path.isClosed && baseline.path.subpaths.count == 1 ?
+                        baseline.path.interpolatedPoint(at: baseline.startOffset) : baseline.path.points.last
+                    x = endpoint?.position.x ?? 0
+                    y = endpoint?.position.y ?? 0
+                    chunkStart = x
+                    rotation = 0
+                }
+            }
+            var lists = [String: [Double]]()
+            for key in ["x", "y", "dx", "dy", "rotate"] {
+                if let value = node.attributes[key] {
+                    lists[key] = try key == "rotate" ? svgNumbers(value, line: node.line) :
+                        node.textLengths(value, font: font, vertical: key.hasSuffix("y"))
+                }
+            }
+            positions.append(PositionList(values: lists))
+            defer { positions.removeLast() }
+            if lists["x"]?.isEmpty == false || lists["y"]?.isEmpty == false {
+                previousWasSpace = true
+            }
             var attributes: [NSAttributedString.Key: Any] = [
                 NSAttributedString.Key(kCTFontAttributeName as String): font,
             ]
             let localStyle = node.style(inheriting: [:])
             var scope = parentScope
             if let value = localStyle["textLength"] ?? node.attributes["textLength"] {
-                let width = try node.textLength(value, font: font, size: size)
+                let width = try node.textLength(value, font: font)
                 guard width.isFinite, width >= 0 else {
                     throw SVGImportError(message: "Invalid SVG textLength", line: node.line)
                 }
@@ -1581,10 +1616,9 @@ private extension SVGElement {
             paragraphStyle.baseWritingDirection = style["direction"] == "rtl" ? .rightToLeft : .leftToRight
             attributes[.paragraphStyle] = paragraphStyle
             if let spacing = style["letter-spacing"], spacing != "normal" {
-                attributes[NSAttributedString.Key(kCTKernAttributeName as String)] = try Self.length(
-                    spacing,
-                    line: node.line
-                )
+                let amount = try node.textLength(spacing, font: font)
+                attributes[NSAttributedString.Key(kCTKernAttributeName as String)] = amount
+                style["letter-spacing"] = String(amount)
             }
             let color = applyPaint ? SVGPaint.paint(
                 style: style,
@@ -1677,40 +1711,11 @@ private extension SVGElement {
                         }
                     }
                 case let .element(child):
-                    if child.name == "textPath", node === self {
-                        let childStyle = child.style(inheriting: style)
-                        guard childStyle["display"] != "none", childStyle["visibility"] != "hidden",
-                              let baseline = try child.textGuide(
-                                  elements: elements,
-                                  detail: detail,
-                                  warn: warn
-                              )
-                        else {
-                            continue
-                        }
-                        flushChunk()
-                        guide = baseline
-                        x = baseline.startOffset
-                        y = 0
-                        chunkStart = x
-                        rotation = 0
-                        previousWasSpace = true
-                        try append(child, style: style, size: size, scope: scope, decorations: decorations)
-                        flushChunk()
-                        guide = nil
-                        let endpoint = baseline.path.isClosed && baseline.path.subpaths.count == 1 ?
-                            baseline.path.interpolatedPoint(at: baseline.startOffset) : baseline.path.points.last
-                        x = endpoint?.position.x ?? 0
-                        y = endpoint?.position.y ?? 0
-                        chunkStart = x
-                        rotation = 0
-                        continue
-                    }
-                    guard child.name == "tspan" else {
+                    guard child.name == "tspan" || (child.name == "textPath" && node === self) else {
                         warn("Unsupported SVG text element '\(child.name)'", child)
                         continue
                     }
-                    if child.attributes["transform"] != nil {
+                    if child.name == "tspan", child.attributes["transform"] != nil {
                         warn("SVG tspan transforms are not supported", child)
                     }
                     try append(child, style: style, size: size, scope: scope, decorations: decorations)

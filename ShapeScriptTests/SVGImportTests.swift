@@ -39,6 +39,30 @@ final class SVGImportTests: XCTestCase {
 
     #if canImport(CoreText)
 
+    func testRelativeTextLengthsUseTheFontAndViewportAxis() throws {
+        func paths(_ options: String, _ content: String = "HH") throws -> [Path] {
+            try load(
+                svg("""
+                <text font-size="10" font-family="Helvetica" \(options)>\(content)</text>
+                """, attributes: #"width="200mm" height="80mm" viewBox="0 0 200 80""#)
+            )
+            .paths(pretransformed: true)
+        }
+        XCTAssertEqual(
+            try paths(#"x="50% 60%" y="25%" dy="1.2em" dx="5%" letter-spacing=".1em""#),
+            try paths(#"x="100 120" y="20" dy="12" dx="10" letter-spacing="1""#)
+        )
+        XCTAssertEqual(
+            try paths(#"letter-spacing=".2em""#, #"<tspan font-size="20">HH</tspan>"#),
+            try paths(#"letter-spacing="2""#, #"<tspan font-size="20">HH</tspan>"#)
+        )
+        XCTAssertEqual(
+            try paths("", #"<textPath font-size="20" path="M0 10H200" startOffset="2em">HH</textPath>"#),
+            try paths("", #"<textPath font-size="20" path="M0 10H200" startOffset="40">HH</textPath>"#)
+        )
+        XCTAssertGreaterThan(try Bounds(paths(#"dx="1ex""#)).min.x, try Bounds(paths("")).min.x)
+    }
+
     func testTextDecorationsUseSVGNamesAndInlineStyles() throws {
         func paths(_ attributes: String) throws -> [Path] {
             try load(svg("""
@@ -683,7 +707,7 @@ final class SVGImportTests: XCTestCase {
             XCTAssertEqual(Bounds(a).min, Bounds(b).min, accuracy: 1e-8)
             XCTAssertEqual(Bounds(a).max, Bounds(b).max, accuracy: 1e-8)
         }
-        for attributes in ["dx=\"0 nope\"", "x=\"1 2%\"", "rotate=\"0 nan\""] {
+        for attributes in ["dx=\"0 nope\"", "x=\"1 2%%\"", "rotate=\"0 nan\""] {
             XCTAssertThrowsError(try load(svg("<text \(attributes)>Invalid</text>")))
         }
     }
