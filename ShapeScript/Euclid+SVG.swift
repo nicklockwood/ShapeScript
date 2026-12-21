@@ -737,6 +737,7 @@ private final class SVGElement {
             "text-decoration-style",
             "direction",
             "xml:space",
+            "white-space",
         ] {
             if let value = attributes[key] { set(key, value) }
         }
@@ -1463,6 +1464,7 @@ private extension SVGElement {
     ) throws -> [Path] {
         let text = NSMutableAttributedString(string: "")
         var previousWasSpace = true
+        var lineStart: Double?
         var x = 0.0, y = 0.0
         var chunkStart = 0.0
         var chunkFirstX = 0.0
@@ -1681,17 +1683,27 @@ private extension SVGElement {
             for item in node.content {
                 switch item {
                 case let .text(value):
-                    var value = value.replacingOccurrences(of: "\t", with: " ")
-                        .replacingOccurrences(of: "\n", with: style["xml:space"] == "preserve" ? " " : "")
-                        .replacingOccurrences(of: "\r", with: style["xml:space"] == "preserve" ? " " : "")
-                    if style["xml:space"] != "preserve" {
-                        value = String(value.filter { character in
-                            let space = character == " "
-                            defer { previousWasSpace = space }
-                            return !space || !previousWasSpace
-                        })
-                    } else if let last = value.last { previousWasSpace = last == " " }
-                    for scalar in value.unicodeScalars {
+                    let whitespace = style["white-space"]
+                    let preserve = whitespace.map { ["pre", "pre-wrap", "break-spaces"].contains($0) }
+                        ?? (style["xml:space"] == "preserve")
+                    let breakLines = whitespace != nil && (preserve || whitespace == "pre-line")
+                    for var scalar in value.unicodeScalars {
+                        if scalar == "\n" || scalar == "\r" {
+                            if breakLines {
+                                flushChunk()
+                                x = lineStart ?? position("x") ?? 0
+                                chunkStart = x
+                                y += CTFontGetAscent(font) + CTFontGetDescent(font) + CTFontGetLeading(font)
+                                previousWasSpace = true
+                                continue
+                            }
+                            if whitespace == nil, !preserve { continue }
+                            scalar = " "
+                        } else if scalar == "\t" {
+                            scalar = " "
+                        }
+                        if !preserve, scalar == " ", previousWasSpace { continue }
+                        previousWasSpace = scalar == " "
                         if isCancelled() { throw CancellationError() }
                         let absoluteX = position("x"), absoluteY = guide == nil ? position("y") : nil
                         let dx = position("dx"), dy = position("dy")
@@ -1723,6 +1735,7 @@ private extension SVGElement {
                                 }
                                 chunkAlignment = (anchor, style["direction"] == "rtl")
                                 chunkFirstX = x
+                                if lineStart == nil { lineStart = x }
                             }
                             var characterAttributes = attributes
                             if let wordSpacing, scalar == " " || scalar == "\u{A0}" {
@@ -1730,7 +1743,7 @@ private extension SVGElement {
                                     wordSpacing
                             }
                             text.append(NSAttributedString(string: String(scalar), attributes: characterAttributes))
-                            preserveSpace = style["xml:space"] == "preserve"
+                            preserveSpace = preserve
                         }
                         // Ancestor lists count descendant characters too.
                         // Child values override only the corresponding entries in those lists

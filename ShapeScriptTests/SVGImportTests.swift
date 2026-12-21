@@ -39,6 +39,26 @@ final class SVGImportTests: XCTestCase {
 
     #if canImport(CoreText)
 
+    func testCSSWhiteSpacePreservesSpacesAndLineBreaks() throws {
+        func bounds(_ content: String, _ options: String) throws -> Bounds {
+            try Bounds(load(svg("""
+            <text x="20" y="30" font-size="10" \(options)>\(content)</text>
+            """)).paths(pretransformed: true))
+        }
+        let plain = try bounds("H H", "")
+        let spaced = try bounds("H   H", #"white-space="pre""#)
+        XCTAssertGreaterThan(spaced.size.x, plain.size.x)
+        XCTAssertEqual(try bounds("H   H", #"xml:space="preserve""#), spaced)
+        XCTAssertEqual(try bounds("H   H", #"xml:space="preserve" style="white-space: normal""#), plain)
+        XCTAssertEqual(try bounds("H\nH", #"white-space="normal""#), plain)
+        let lines = try bounds("H   H\nH   H", #"style="white-space:pre-wrap""#)
+        XCTAssertEqual(lines.size.x, spaced.size.x, accuracy: 1e-8)
+        XCTAssertGreaterThan(lines.size.y, spaced.size.y)
+        let collapsed = try bounds("H   H\nH   H", #"white-space="pre-line""#)
+        XCTAssertEqual(collapsed.size.x, plain.size.x, accuracy: 1e-8)
+        XCTAssertEqual(collapsed.size.y, lines.size.y, accuracy: 1e-8)
+    }
+
     func testWordSpacingIsAddedToLetterSpacing() throws {
         func width(_ options: String) throws -> Double {
             try Bounds(load(svg("""
