@@ -386,6 +386,16 @@ extension CTFont {
     }
 }
 
+extension TextDecoration {
+    var attribute: NSAttributedString.Key {
+        switch self {
+        case .underline: .underlineStyle
+        case .overline: .euclidOverlineStyle
+        case .strikethrough: .strikethroughStyle
+        }
+    }
+}
+
 extension NSAttributedString {
     convenience init(
         string: String,
@@ -393,6 +403,7 @@ extension NSAttributedString {
         color: Color?,
         linespacing: Double?,
         letterspacing: Double? = nil,
+        decorations: [TextDecoration]? = nil,
         size: Vector? = nil,
         offset: Vector? = nil,
         direction: TextDirection = .natural
@@ -409,6 +420,9 @@ extension NSAttributedString {
             font = CTFontCreateWithName(fontName, 1, nil)
         }
         var attributes = [NSAttributedString.Key.font: font as Any]
+        for decoration in decorations ?? [] {
+            attributes[decoration.attribute] = 1
+        }
         if let letterspacing, letterspacing != 0 {
             attributes[NSAttributedString.Key(kCTTrackingAttributeName as String)] = letterspacing
         }
@@ -466,6 +480,7 @@ extension Path {
                 color: text.color,
                 linespacing: text.linespacing,
                 letterspacing: text.letterspacing,
+                decorations: text.decorations,
                 size: text.size,
                 offset: text.offset,
                 direction: direction

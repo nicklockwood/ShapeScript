@@ -967,6 +967,7 @@ extension Symbols {
         TextAlignment.Horizontal.scriptEnum,
         TextAlignment.Vertical.scriptEnum,
         TextDirection.scriptEnum,
+        TextDecoration.scriptEnum,
         Mesh.WrapMode.scriptEnum,
         Path.WindingRule.scriptEnum,
         Path.Alignment.scriptEnum,
@@ -1087,6 +1088,7 @@ private extension Options {
         "font": .font,
         "linespacing": .finite(.number),
         "letterspacing": .finite(.number),
+        "decoration": .list(TextDecoration.scriptType),
     ]
 
     static let inlineTextStyle = textStyle.merging([

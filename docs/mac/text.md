@@ -107,6 +107,26 @@ text {
 
 The outer `size` scales the finished text. When the text follows an `along` path, the inline offset uses the same path-relative directions as the outer offset. The two offsets are added together.
 
+## Text Decorations
+
+Use `decoration` inside a `text` block to draw a line below, above or through the text. You can combine `underline`, `overline` and `strikethrough`, e.g. `decoration underline overline` draws a line on either side of the text.
+
+```swift
+fill text {
+    font "Times italic"
+    text "Hello "
+    text {
+        font "bold"
+        decoration underline
+        "World"
+    }
+}
+```
+
+Both words are italic, but only “World” is bold and underlined. The underline is part of the geometry, so you can [extrude](builders.md#extrude) it along with the letters.
+
+Nested `text` blocks inherit the current decorations. Use `decoration none` to remove them or specify a new set of decorations to replace them. Changing the font leaves the decorations in place.
+
 ## Wrap Width
 
 By default, text is laid out on a single line unless you explicitly add line-breaks, either by splitting the text into multiple literals or by adding `\n` escape sequences.

@@ -549,6 +549,52 @@ final class GeometryTests: XCTestCase {
         XCTAssertEqual(Set(vertices.filter { $0.position.x > split }.map(\.color)), [.red])
     }
 
+    func testTextDecorationsProduceDistinctClosedPaths() throws {
+        let scene = try evaluate(parse("""
+        text {
+            font "Helvetica"
+            decoration overline underline strikethrough underline
+            "H H"
+        }
+        """), delegate: nil)
+        guard case let .text(text) = scene.children.first?.type else {
+            return XCTFail("Expected text geometry")
+        }
+        XCTAssertEqual(text.paths.count, 5)
+        XCTAssertTrue(text.paths.allSatisfy(\.isClosed))
+        let lines = text.paths.suffix(3).sorted { $0.bounds.center.y < $1.bounds.center.y }
+        let glyphs = Bounds(text.paths.prefix(2).map(\.bounds))
+        XCTAssertLessThan(try XCTUnwrap(lines.first).bounds.max.y, glyphs.min.y)
+        XCTAssertGreaterThan(try XCTUnwrap(lines.last).bounds.min.y, glyphs.max.y)
+        for line in lines {
+            XCTAssertGreaterThan(line.bounds.size.x, glyphs.size.x)
+        }
+    }
+
+    func testTextDecorationsSurviveFillingAndExtrusion() throws {
+        for builder in ["fill", "extrude"] {
+            let scene = try evaluate(parse("""
+            \(builder) text {
+                decoration strikethrough
+                "O"
+            }
+            """), delegate: nil)
+            XCTAssertTrue(scene.build())
+            let text = try XCTUnwrap(scene.children.first?.children.first)
+            let paths = text.paths(pretransformed: true)
+            XCTAssertEqual(paths.count, 2)
+            let boundary = try XCTUnwrap(Path.union(paths))
+            let area = Mesh.fill(boundary, faces: .front).surfaceArea
+            let mesh = scene.geometry.merged()
+            if builder == "extrude" {
+                XCTAssertTrue(mesh.isWatertight)
+                XCTAssertEqual(mesh.signedVolume, area, accuracy: 1e-6)
+            } else {
+                XCTAssertEqual(mesh.surfaceArea, area * 2, accuracy: 1e-6)
+            }
+        }
+    }
+
     func testTextLetterspacingIsAdditiveAndCanChangeBetweenLines() throws {
         let scene = try evaluate(parse("""
         text {
@@ -595,6 +641,53 @@ final class GeometryTests: XCTestCase {
     }
 
     #endif
+
+    func testTextDecorationsAreScopedAndIndependentOfTheFont() throws {
+        let scene = try evaluate(parse("""
+        define lines (underline textDecoration.overline)
+        text {
+            decoration lines
+            text "H"
+            text {
+                decoration none
+                assert (text "H").first.decoration = none
+                assert (text "H").first.decoration.count = 0
+                "H"
+            }
+            text {
+                decoration strikethrough
+                "H"
+            }
+            text {
+                font "default"
+                "H"
+            }
+            decoration ()
+            "H"
+        }
+        """), delegate: nil)
+        guard case let .text(text) = scene.children.first?.type else {
+            return XCTFail("Expected text geometry")
+        }
+        let both: [TextDecoration] = [.underline, .overline]
+        XCTAssertEqual(text.text.map(\.decorations), [both, nil, [.strikethrough], both, nil])
+        let data = try JSONEncoder().encode(text.text)
+        XCTAssertEqual(try JSONDecoder().decode([TextValue].self, from: data), text.text)
+        XCTAssertTrue(scene.warnings.isEmpty)
+    }
+
+    func testInvalidDecorations() throws {
+        for source in [
+            "decoration underline",
+            "text { decoration none underline\n\"Hello\" }",
+            "text { decoration underline none\n\"Hello\" }",
+            "text { decoration textDecoration.none\n\"Hello\" }",
+            "text { decoration \"underlin\"\n\"Hello\" }",
+        ] {
+            let program = try parse(source)
+            XCTAssertThrowsError(try evaluate(program, delegate: nil), source)
+        }
+    }
 
     func testTextLetterspacingSerializationAndValidation() throws {
         let text = TextValue(string: "Hello", letterspacing: 0.2)

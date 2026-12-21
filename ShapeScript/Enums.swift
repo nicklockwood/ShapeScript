@@ -270,6 +270,16 @@ extension TextDirection: ScriptEnum {
     static let mapping = NativeEnum<Self>("textDirection")
 }
 
+extension TextDecoration: ScriptEnum {
+    static let mapping = NativeEnum<Self>("textDecoration")
+
+    static func lines(for value: Value?) -> [Self]? {
+        guard let value else { return nil }
+        let cases = Set(value.values.compactMap { Self(scriptCase: $0) })
+        return cases.isEmpty ? nil : allCases.filter(cases.contains)
+    }
+}
+
 struct EnumCase: Hashable, Sendable {
     fileprivate let enumeration: Enum
     fileprivate let member: NameValue

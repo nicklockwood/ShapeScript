@@ -166,12 +166,17 @@ extension RangeValue {
     }
 }
 
+public enum TextDecoration: String, CaseIterable, Codable, Sendable {
+    case underline, overline, strikethrough
+}
+
 public struct TextValue: Hashable, Sendable, Codable {
     public var string: String
     public var font: String?
     public var color: Color?
     public var linespacing: Double?
     public var letterspacing: Double?
+    public var decorations: [TextDecoration]?
     public var size: Vector?
     public var offset: Vector?
     var continuesLine: Bool?
@@ -182,6 +187,7 @@ public struct TextValue: Hashable, Sendable, Codable {
         color: Color? = nil,
         linespacing: Double? = nil,
         letterspacing: Double? = nil,
+        decorations: [TextDecoration]? = nil,
         size: Vector? = nil,
         offset: Vector? = nil
     ) {
@@ -190,6 +196,7 @@ public struct TextValue: Hashable, Sendable, Codable {
         self.color = color
         self.linespacing = linespacing
         self.letterspacing = letterspacing
+        self.decorations = decorations
         self.size = size
         self.offset = offset
     }
