@@ -738,6 +738,8 @@ private final class SVGElement {
             "direction",
             "xml:space",
             "white-space",
+            "writing-mode",
+            "text-orientation",
         ] {
             if let value = attributes[key] { set(key, value) }
         }
@@ -968,6 +970,12 @@ private struct SVGTextDecoration: Equatable {
     }
 }
 
+private enum SVGTextOrientation {
+    // Unicode Vertical_Orientation values Upright and Transformed_Upright.
+    static let upright = try? NSRegularExpression(pattern: #"[\p{vo=U}\p{vo=Tu}]"#)
+    static let sideways = NSAttributedString.Key("SVGSideways")
+}
+
 private struct SVGTextRun {
     let text: NSAttributedString
     let line: CTLine
@@ -1117,8 +1125,26 @@ private struct SVGTextLayout {
                         if stringIndex >= 0, stringIndex < string.length {
                             stringIndex = string.rangeOfComposedCharacterSequence(at: stringIndex).location
                         }
+                        var outline = CTFontCreatePathForGlyph(font, glyph, nil)
+                        if attributes[.init(kCTVerticalFormsAttributeName as String)] as? Bool == true {
+                            // Keep the pen on the column axis for anchoring, length adjustment and decorations.
+                            // Apply the vertical origin and the run rotation to the outline instead.
+                            var translation = CGSize.zero
+                            CTFontGetVerticalTranslationsForGlyphs(font, &glyph, &translation, 1)
+                            let delta = CGPoint(x: translation.width, y: translation.height).applying(matrix)
+                            position.x -= delta.x
+                            position.y -= delta.y
+                            var transform = matrix
+                            transform.tx = delta.x
+                            transform.ty = delta.y
+                            outline = outline?.copy(using: &transform)
+                        } else if attributes[SVGTextOrientation.sideways] != nil {
+                            let center = (CTFontGetAscent(font) - CTFontGetDescent(font)) / 2
+                            var transform = CGAffineTransform(translationX: 0, y: -center)
+                            outline = outline?.copy(using: &transform)
+                        }
                         shaped.append(SVGTextGlyph(
-                            outline: CTFontCreatePathForGlyph(font, glyph, nil), color: color,
+                            outline: outline, color: color,
                             decorations: decorations, scope: scope,
                             cluster: character + stringIndex, rotation: run.rotation, y: run.y - position.y,
                             x: origin + run.x - chunk.start + position.x, advance: advance.width
@@ -1462,6 +1488,12 @@ private extension SVGElement {
         paintOverride: Color? = nil,
         warn: (String, SVGElement) -> Void
     ) throws -> [Path] {
+        // Reuse horizontal layout in inline and block coordinates, then rotate back to SVG coordinates.
+        let mode = style["writing-mode"] ?? "horizontal-tb"
+        let vertical = ["vertical-rl", "vertical-lr", "tb", "tb-rl"].contains(mode)
+        if !vertical, !["horizontal-tb", "lr", "lr-tb", "rl", "rl-tb"].contains(mode) {
+            warn("Unsupported SVG writing mode '\(mode)'", self)
+        }
         let text = NSMutableAttributedString(string: "")
         var previousWasSpace = true
         var lineStart: Double?
@@ -1557,9 +1589,13 @@ private extension SVGElement {
             font = font.withTraits(traits, mask: [.traitBold, .traitItalic]) ?? font
             var baseline: TextGuide?
             if node.name == "textPath" {
-                guard let path = try node.textGuide(elements: elements, detail: detail, font: font, warn: warn) else {
+                guard let source = try node.textGuide(elements: elements, detail: detail, font: font, warn: warn) else {
                     return
                 }
+                let path = vertical ? TextGuide(
+                    path: source.path.mapPoints { $0.withPosition([$0.position.y, -$0.position.x]) },
+                    startOffset: source.startOffset, stretchesGlyphs: source.stretchesGlyphs
+                ) : source
                 baseline = path
                 flushChunk()
                 guide = path
@@ -1586,6 +1622,13 @@ private extension SVGElement {
                 if let value = node.attributes[key] {
                     lists[key] = try key == "rotate" ? svgNumbers(value, line: node.line) :
                         node.textLengths(value, font: font, vertical: key.hasSuffix("y"))
+                }
+            }
+            if vertical {
+                for (inline, block) in [("x", "y"), ("dx", "dy")] {
+                    let original = lists[inline]
+                    lists[inline] = lists[block]
+                    lists[block] = original?.map { -$0 }
                 }
             }
             positions.append(PositionList(values: lists))
@@ -1693,7 +1736,8 @@ private extension SVGElement {
                                 flushChunk()
                                 x = lineStart ?? position("x") ?? 0
                                 chunkStart = x
-                                y += CTFontGetAscent(font) + CTFontGetDescent(font) + CTFontGetLeading(font)
+                                let height = CTFontGetAscent(font) + CTFontGetDescent(font) + CTFontGetLeading(font)
+                                y += mode == "vertical-lr" ? -height : height
                                 previousWasSpace = true
                                 continue
                             }
@@ -1738,6 +1782,23 @@ private extension SVGElement {
                                 if lineStart == nil { lineStart = x }
                             }
                             var characterAttributes = attributes
+                            if vertical {
+                                let upright: Bool
+                                switch style["text-orientation"] {
+                                case "upright": upright = true
+                                case "sideways", "sideways-right": upright = false
+                                default:
+                                    let character = String(scalar)
+                                    upright = SVGTextOrientation.upright?.firstMatch(
+                                        in: character, range: NSRange(location: 0, length: character.utf16.count)
+                                    ) != nil
+                                }
+                                if upright {
+                                    characterAttributes[.init(kCTVerticalFormsAttributeName as String)] = true
+                                } else {
+                                    characterAttributes[SVGTextOrientation.sideways] = true
+                                }
+                            }
                             if let wordSpacing, scalar == " " || scalar == "\u{A0}" {
                                 characterAttributes[NSAttributedString.Key(kCTKernAttributeName as String)] =
                                     wordSpacing
@@ -1769,10 +1830,16 @@ private extension SVGElement {
         try append(self, style: style, size: 16, scope: nil, decorations: [])
         flushChunk()
         let glyphDetail = max(1, detail / 8)
-        if hasDecoratedSpans || !lengths.isEmpty || chunks.contains(where: { $0.guide?.stretchesGlyphs == true }) {
-            return try SVGTextLayout(chunks: chunks, lengths: lengths, isCancelled: isCancelled).paths(
+        if vertical || hasDecoratedSpans || !lengths.isEmpty || chunks
+            .contains(where: { $0.guide?.stretchesGlyphs == true })
+        {
+            let paths = try SVGTextLayout(chunks: chunks, lengths: lengths, isCancelled: isCancelled).paths(
                 chunks: chunks, detail: glyphDetail, isCancelled: isCancelled
             )
+            guard vertical else { return paths }
+            return paths.map { path in
+                path.mapPoints { $0.withPosition([-$0.position.y, $0.position.x]) }
+            }
         }
         var paths = [Path]()
         for chunk in chunks {

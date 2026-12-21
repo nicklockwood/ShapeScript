@@ -39,6 +39,30 @@ final class SVGImportTests: XCTestCase {
 
     #if canImport(CoreText)
 
+    func testVerticalTextAnchorsAndOrientation() throws {
+        func bounds(_ options: String, _ string: String = "HHH") throws -> Bounds {
+            try Bounds(load(svg("""
+            <text x="30" y="10" font-family="Helvetica" font-size="10" \(options)>\(string)</text>
+            """)).paths(pretransformed: true))
+        }
+        let plain = try bounds("")
+        let sideways = try bounds(#"writing-mode="vertical-rl""#)
+        XCTAssertEqual(sideways.size.y, plain.size.x, accuracy: 1e-8)
+        XCTAssertEqual(sideways.size.x, plain.size.y, accuracy: 1e-8)
+        let options = #"writing-mode="vertical-lr" text-orientation="upright""#
+        let upright = try bounds(options)
+        XCTAssertGreaterThan(upright.size.y, sideways.size.y)
+        XCTAssertEqual(upright.center.x, 30, accuracy: 0.1)
+        let moved = try bounds(options + #" dx="2" dy="5""#)
+        XCTAssertEqual(moved.center.x, upright.center.x + 2, accuracy: 1e-8)
+        XCTAssertEqual(moved.center.y, upright.center.y - 5, accuracy: 1e-8)
+        let centered = try bounds(options + #" text-anchor="middle""#)
+        XCTAssertGreaterThan(centered.center.y, upright.center.y)
+        let mixed = try bounds(#"style="writing-mode:vertical-rl""#, "H日H")
+        let explicit = try bounds(#"writing-mode="vertical-rl""#, #"H<tspan text-orientation="upright">日</tspan>H"#)
+        XCTAssertEqual(mixed, explicit)
+    }
+
     func testCSSWhiteSpacePreservesSpacesAndLineBreaks() throws {
         func bounds(_ content: String, _ options: String) throws -> Bounds {
             try Bounds(load(svg("""
