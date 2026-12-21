@@ -403,6 +403,7 @@ extension NSAttributedString {
         color: Color?,
         linespacing: Double?,
         letterspacing: Double? = nil,
+        wordspacing: Double? = nil,
         decorations: [TextDecoration]? = nil,
         size: Vector? = nil,
         offset: Vector? = nil,
@@ -439,7 +440,19 @@ extension NSAttributedString {
         attributes[.paragraphStyle] = paragraphStyle
         attributes[.foregroundColor] = color.map(OSColor.init)
         #endif
-        self.init(string: string, attributes: attributes)
+        guard let wordspacing, wordspacing != 0 else {
+            self.init(string: string, attributes: attributes)
+            return
+        }
+        let result = NSMutableAttributedString(string: string, attributes: attributes)
+        let tracking = NSAttributedString.Key(kCTTrackingAttributeName as String)
+        let spacing = (letterspacing ?? 0) + wordspacing
+        if spacing.isFinite {
+            for (index, unit) in string.utf16.enumerated() where unit == 0x20 || unit == 0xA0 {
+                result.addAttribute(tracking, value: spacing, range: NSRange(location: index, length: 1))
+            }
+        }
+        self.init(attributedString: result)
     }
 }
 
@@ -480,6 +493,7 @@ extension Path {
                 color: text.color,
                 linespacing: text.linespacing,
                 letterspacing: text.letterspacing,
+                wordspacing: text.wordspacing,
                 decorations: text.decorations,
                 size: text.size,
                 offset: text.offset,

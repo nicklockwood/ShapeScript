@@ -1088,6 +1088,7 @@ private extension Options {
         "font": .font,
         "linespacing": .finite(.number),
         "letterspacing": .finite(.number),
+        "wordspacing": .finite(.number),
         "decoration": .list(TextDecoration.scriptType),
     ]
 

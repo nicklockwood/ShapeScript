@@ -39,6 +39,17 @@ final class SVGImportTests: XCTestCase {
 
     #if canImport(CoreText)
 
+    func testWordSpacingIsAddedToLetterSpacing() throws {
+        func width(_ options: String) throws -> Double {
+            try Bounds(load(svg("""
+            <text font-size="10" letter-spacing="1" \(options)>H H<tspan font-size="20"> H</tspan></text>
+            """)).paths(pretransformed: true)).size.x
+        }
+        let normal = try width("")
+        XCTAssertEqual(try width(#"word-spacing=".2em""#), normal + 4, accuracy: 1e-8)
+        XCTAssertEqual(try width(#"style="word-spacing:-1""#), normal - 2, accuracy: 1e-8)
+    }
+
     func testTextBaselineShiftsAreScopedAndAdditive() throws {
         let geometry = try load(svg("""
         <text font-size="10" y="40">H<tspan baseline-shift="0.5em">H<tspan

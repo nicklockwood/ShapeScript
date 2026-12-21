@@ -176,6 +176,7 @@ public struct TextValue: Hashable, Sendable, Codable {
     public var color: Color?
     public var linespacing: Double?
     public var letterspacing: Double?
+    public var wordspacing: Double?
     public var decorations: [TextDecoration]?
     public var size: Vector?
     public var offset: Vector?
@@ -187,6 +188,7 @@ public struct TextValue: Hashable, Sendable, Codable {
         color: Color? = nil,
         linespacing: Double? = nil,
         letterspacing: Double? = nil,
+        wordspacing: Double? = nil,
         decorations: [TextDecoration]? = nil,
         size: Vector? = nil,
         offset: Vector? = nil
@@ -196,6 +198,7 @@ public struct TextValue: Hashable, Sendable, Codable {
         self.color = color
         self.linespacing = linespacing
         self.letterspacing = letterspacing
+        self.wordspacing = wordspacing
         self.decorations = decorations
         self.size = size
         self.offset = offset
@@ -284,7 +287,8 @@ extension Value {
             rotation.isFinite
         case let .text(text):
             text.linespacing?.isFinite != false && text.letterspacing?.isFinite != false &&
-                text.size?.isFinite != false && text.offset?.isFinite != false && text.color?.isFinite != false
+                text.wordspacing?.isFinite != false && text.size?.isFinite != false && text.offset?
+                .isFinite != false && text.color?.isFinite != false
         case let .point(point, _):
             point.position.isFinite
         case let .tuple(values), let .list(values):

@@ -72,6 +72,7 @@
         - [Size and Line Height](text.md#size-and-line-height)
         - [Line Spacing](text.md#line-spacing)
         - [Letter Spacing](text.md#letter-spacing)
+        - [Word Spacing](text.md#word-spacing)
         - [Position and Orientation](text.md#position-and-orientation)
         - [Text Along a Path](text.md#text-along-a-path)
         - [Fonts](text.md#fonts)

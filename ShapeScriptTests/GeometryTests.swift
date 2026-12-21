@@ -595,6 +595,29 @@ final class GeometryTests: XCTestCase {
         }
     }
 
+    func testWordSpacingOnlyChangesSpacesAndIsScoped() throws {
+        let scene = try evaluate(parse("""
+        text {
+            letterspacing 0.1
+            wordspacing 0.25
+            text "HH H"
+            text {
+                wordspacing -0.1
+                "HH H"
+            }
+            text "HH H"
+        }
+        """), delegate: nil)
+        guard case let .text(text) = scene.children.first?.type else { return XCTFail("Expected text") }
+        XCTAssertEqual(text.text.map(\.wordspacing), [0.25, -0.1, 0.25])
+        let starts = text.paths.filter { !$0.isEmpty }.map(\.bounds.min.x)
+        guard starts.count == 9 else { return XCTFail("Expected nine glyphs") }
+        XCTAssertEqual(starts[1] - starts[0], starts[4] - starts[3], accuracy: 1e-8)
+        XCTAssertEqual(starts[2] - starts[1], starts[5] - starts[4] + 0.35, accuracy: 1e-8)
+        XCTAssertEqual(starts[2] - starts[1], starts[8] - starts[7], accuracy: 1e-8)
+        XCTAssertThrowsError(try evaluate(parse("text { wordspacing infinity }"), delegate: nil))
+    }
+
     func testTextLetterspacingIsAdditiveAndCanChangeBetweenLines() throws {
         let scene = try evaluate(parse("""
         text {

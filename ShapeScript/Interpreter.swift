@@ -1006,6 +1006,7 @@ private extension RuntimeErrorType {
         "wrapwidth": ["wrapwidth"],
         "linespacing": ["linespacing"],
         "letterspacing": ["letterspacing"],
+        "wordspacing": ["wordspacing"],
         "leading": ["linespacing"],
         "elif": ["else if"],
         "elsif": ["else if"],
@@ -1470,6 +1471,7 @@ extension EvaluationContext {
                     color: state.material.color,
                     linespacing: self.value(for: "linespacing")?.doubleValue,
                     letterspacing: self.value(for: "letterspacing")?.doubleValue,
+                    wordspacing: self.value(for: "wordspacing")?.doubleValue,
                     decorations: TextDecoration.lines(for: self.value(for: "decoration")),
                     size: size,
                     offset: isInlineText ? self.value(for: "offset")?.vectorValue : nil

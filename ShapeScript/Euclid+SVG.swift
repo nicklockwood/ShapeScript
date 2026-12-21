@@ -723,6 +723,7 @@ private final class SVGElement {
             "font-weight",
             "font-style",
             "letter-spacing",
+            "word-spacing",
             "text-anchor",
             "dominant-baseline",
             "alignment-baseline",
@@ -1669,6 +1670,15 @@ private extension SVGElement {
                 attributes[NSAttributedString.Key(kCTKernAttributeName as String)] = amount
                 style["letter-spacing"] = String(amount)
             }
+            var wordSpacing: Double?
+            if let spacing = style["word-spacing"], spacing != "normal" {
+                let amount = try node.textLength(spacing, font: font)
+                let kern = NSAttributedString.Key(kCTKernAttributeName as String)
+                let total = amount + (attributes[kern] as? Double ?? 0)
+                guard total.isFinite else { throw SVGImportError(message: "Invalid SVG word spacing", line: node.line) }
+                wordSpacing = total
+                style["word-spacing"] = String(amount)
+            }
             let color = applyPaint ? SVGPaint.paint(
                 style: style,
                 closed: true,
@@ -1752,7 +1762,12 @@ private extension SVGElement {
                                 chunkAlignment = (anchor, style["direction"] == "rtl")
                                 chunkFirstX = x
                             }
-                            text.append(NSAttributedString(string: String(scalar), attributes: attributes))
+                            var characterAttributes = attributes
+                            if let wordSpacing, scalar == " " || scalar == "\u{A0}" {
+                                characterAttributes[NSAttributedString.Key(kCTKernAttributeName as String)] =
+                                    wordSpacing
+                            }
+                            text.append(NSAttributedString(string: String(scalar), attributes: characterAttributes))
                             preserveSpace = style["xml:space"] == "preserve"
                         }
                         // Ancestor lists count descendant characters too.

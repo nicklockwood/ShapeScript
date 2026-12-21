@@ -227,6 +227,12 @@ text {
 }
 ```
 
+## Word Spacing
+
+Use `wordspacing` to adjust the space between words without moving the letters within each word. For example, `wordspacing 0.2` adds 0.2 units to the width of each space. A negative value brings the words closer together.
+
+Like `letterspacing`, `wordspacing` defaults to zero and can be set inside a nested `text` block. If you set both, their effects are added together.
+
 ## Position and Orientation
 
 To adjust the text position and orientation, use the [position](transforms.md#position) and [orientation](transforms.md#orientation) commands:
