@@ -274,6 +274,23 @@ Horizontal alignment accepts `left`, `center`, `right`, `leading`, and `trailing
 
 Use `leading` or `trailing` to align with the start or end of the text's reading direction. For right-to-left text, `leading` aligns to the right edge and `trailing` aligns to the left. ShapeScript infers the direction for each paragraph by default (`direction natural`). Use `direction ltr` or `direction rtl` to set it explicitly.
 
+## Language
+
+Some fonts use different forms of the same character in different languages. Use `language` with a language tag such as `"ja"` (Japanese) or `"zh-Hant"` (Traditional Chinese) to help ShapeScript choose the appropriate glyphs.
+
+```swift
+text {
+    language "ja"
+    text "骨"
+    text {
+        language "zh-Hant"
+        "骨"
+    }
+}
+```
+
+Nested text inherits the surrounding language. Use `language none` to clear the hint.
+
 ## Text Along a Path
 
 Use `along` to lay out text on a path. Each line scales to fit the length of the path. The letters keep their proportions and rotate to follow the baseline:

@@ -381,6 +381,10 @@ private extension MemberProperties {
             guard case let .text(text) = value else { return nil }
             return .optional(text.wordspacing.map { .number($0) })
         },
+        "language": .init(.optional(.string)) { value, _ in
+            guard case let .text(text) = value else { return nil }
+            return .optional(text.language.map { .string($0) })
+        },
         "decoration": .init(.list(TextDecoration.scriptType)) { value, _ in
             guard case let .text(text) = value else { return nil }
             return .list(text.decorations?.map(\.scriptCase) ?? [])

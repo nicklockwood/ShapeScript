@@ -703,6 +703,9 @@ private final class SVGElement {
                 style[key] = value
             }
         }
+        if let language = attributes["xml:lang"] ?? attributes["lang"] {
+            style["lang"] = language
+        }
         style.removeValue(forKey: "clip-path")
         style.removeValue(forKey: "mask")
         style.removeValue(forKey: "opacity")
@@ -1661,6 +1664,9 @@ private extension SVGElement {
                 scope = index
             }
             attributes[SVGTextLength.attribute] = scope
+            if let language = style["lang"], !language.isEmpty {
+                attributes[.init(kCTLanguageAttributeName as String)] = language
+            }
             let paragraphStyle = NSMutableParagraphStyle()
             paragraphStyle.alignment = .left
             paragraphStyle.baseWritingDirection = style["direction"] == "rtl" ? .rightToLeft : .leftToRight

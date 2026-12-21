@@ -10,6 +10,9 @@
 @testable import ShapeScript
 import Foundation
 import XCTest
+#if canImport(CoreText)
+import CoreText
+#endif
 
 final class GeometryTests: XCTestCase {
     func testTwistSubdivisionInBothDirections() throws {
@@ -592,6 +595,33 @@ final class GeometryTests: XCTestCase {
             } else {
                 XCTAssertEqual(mesh.surfaceArea, area * 2, accuracy: 1e-6)
             }
+        }
+    }
+
+    func testTextLanguageIsScoped() throws {
+        let scene = try evaluate(parse("""
+        text {
+            language "ja"
+            text "骨"
+            text {
+                language "zh-Hant"
+                "骨"
+            }
+            text {
+                language none
+                "骨"
+            }
+            text "骨"
+        }
+        """), delegate: nil)
+        guard case let .text(text) = scene.children.first?.type else { return XCTFail("Expected text") }
+        XCTAssertEqual(text.text.map(\.language), ["ja", "zh-Hant", nil, "ja"])
+        let key = NSAttributedString.Key(kCTLanguageAttributeName as String)
+        for run in text.text {
+            let string = NSAttributedString(
+                string: run.string, font: nil, color: nil, linespacing: nil, language: run.language
+            )
+            XCTAssertEqual(string.attribute(key, at: 0, effectiveRange: nil) as? String, run.language)
         }
     }
 

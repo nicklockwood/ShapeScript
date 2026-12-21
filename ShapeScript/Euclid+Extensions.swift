@@ -404,6 +404,7 @@ extension NSAttributedString {
         linespacing: Double?,
         letterspacing: Double? = nil,
         wordspacing: Double? = nil,
+        language: String? = nil,
         decorations: [TextDecoration]? = nil,
         size: Vector? = nil,
         offset: Vector? = nil,
@@ -421,6 +422,9 @@ extension NSAttributedString {
             font = CTFontCreateWithName(fontName, 1, nil)
         }
         var attributes = [NSAttributedString.Key.font: font as Any]
+        if let language, !language.isEmpty {
+            attributes[.init(kCTLanguageAttributeName as String)] = language
+        }
         for decoration in decorations ?? [] {
             attributes[decoration.attribute] = 1
         }
@@ -494,6 +498,7 @@ extension Path {
                 linespacing: text.linespacing,
                 letterspacing: text.letterspacing,
                 wordspacing: text.wordspacing,
+                language: text.language,
                 decorations: text.decorations,
                 size: text.size,
                 offset: text.offset,

@@ -177,6 +177,7 @@ public struct TextValue: Hashable, Sendable, Codable {
     public var linespacing: Double?
     public var letterspacing: Double?
     public var wordspacing: Double?
+    public var language: String?
     public var decorations: [TextDecoration]?
     public var size: Vector?
     public var offset: Vector?
@@ -189,6 +190,7 @@ public struct TextValue: Hashable, Sendable, Codable {
         linespacing: Double? = nil,
         letterspacing: Double? = nil,
         wordspacing: Double? = nil,
+        language: String? = nil,
         decorations: [TextDecoration]? = nil,
         size: Vector? = nil,
         offset: Vector? = nil
@@ -199,6 +201,7 @@ public struct TextValue: Hashable, Sendable, Codable {
         self.linespacing = linespacing
         self.letterspacing = letterspacing
         self.wordspacing = wordspacing
+        self.language = language
         self.decorations = decorations
         self.size = size
         self.offset = offset
