@@ -179,6 +179,28 @@ extrude {
 }
 ```
 
+## Text Measurements
+
+Use `advance` to place one label after another. It includes the space on either side of the letters and any trailing spaces. For multiple lines, it gives the advance of the longest line. Use `bounds` to measure the visible outlines.
+
+```swift
+define greeting text "Hello "
+greeting
+text {
+    position greeting.advance 0
+    "World"
+}
+```
+
+Both text and fonts have the following measurements.
+
+- `ascent` is the distance above the baseline reserved for letters.
+- `descent` is the distance below the baseline reserved for letters.
+- `leading` is the extra space the font recommends between lines.
+- `lineheight` is the sum of these three distances.
+
+For example, `font.lineheight` gives the recommended baseline spacing at size 1. Measurements on a text block account for its size. They exclude extra space you add with `linespacing`.
+
 ## Line Spacing
 
 By default, text has a line spacing of zero, meaning that consecutive lines of text with size 1 will be spaced exactly one unit apart, with no extra padding. You can increase or decrease this line spacing using the `linespacing` property. A value of 0.5 will add an additional space of 0.5 world units between consecutive lines:

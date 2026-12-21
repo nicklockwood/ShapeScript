@@ -69,6 +69,7 @@
         - [Text Decorations](text.md#text-decorations)
         - [Wrap Width](text.md#wrap-width)
         - [Size and Line Height](text.md#size-and-line-height)
+        - [Text Measurements](text.md#text-measurements)
         - [Line Spacing](text.md#line-spacing)
         - [Letter Spacing](text.md#letter-spacing)
         - [Word Spacing](text.md#word-spacing)

@@ -493,6 +493,7 @@ public final class Geometry: Hashable, @unchecked Sendable {
                 text: text.text,
                 along: text.along,
                 wrapWidth: text.wrapWidth,
+                direction: text.direction,
                 detail: text.detail,
                 paths: paths
             ))

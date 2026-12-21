@@ -8,7 +8,7 @@
 
 import Euclid
 
-enum TextDirection: String, CaseIterable, Sendable {
+enum TextDirection: String, CaseIterable, Codable, Sendable {
     case natural, ltr, rtl
 }
 
@@ -397,6 +397,44 @@ extension TextDecoration {
 }
 
 extension NSAttributedString {
+    convenience init(_ text: [TextValue], direction: TextDirection = .natural) {
+        let attributedString = NSMutableAttributedString()
+        for text in text {
+            var string = text.string
+            if attributedString.length > 0, text.continuesLine != true {
+                string = "\n\(string)"
+            }
+            attributedString.append(NSAttributedString(
+                string: string,
+                font: text.font,
+                color: text.color,
+                linespacing: text.linespacing,
+                letterspacing: text.letterspacing,
+                wordspacing: text.wordspacing,
+                language: text.language,
+                decorations: text.decorations,
+                size: text.size,
+                offset: text.offset,
+                direction: direction
+            ))
+        }
+        self.init(attributedString: attributedString)
+    }
+
+    func textLines(width: Double?, isCancelled: CancellationHandler) -> [CTLine] {
+        let typesetter = CTTypesetterCreateWithAttributedString(self)
+        var lines = [CTLine]()
+        var start = 0
+        while start < length {
+            if isCancelled() { return [] }
+            let count = CTTypesetterSuggestLineBreak(typesetter, start, width ?? .greatestFiniteMagnitude)
+            guard count > 0 else { break }
+            lines.append(CTTypesetterCreateLine(typesetter, CFRange(location: start, length: count)))
+            start += count
+        }
+        return lines
+    }
+
     convenience init(
         string: String,
         font: String?,
@@ -462,6 +500,41 @@ extension NSAttributedString {
 
 #endif
 
+struct TextMetrics {
+    var advance = 0.0
+    var ascent = 0.0
+    var descent = 0.0
+    var leading = 0.0
+    var lineheight: Double { ascent + descent + leading }
+
+    init(
+        _ text: [TextValue],
+        direction: TextDirection = .natural,
+        width: Double? = nil,
+        along: Path? = nil,
+        scale: Vector = .one,
+        isCancelled: CancellationHandler
+    ) {
+        #if canImport(CoreText)
+        let string = NSAttributedString(text, direction: direction)
+        let fitWidth = along?.length ?? 0
+        for line in string.textLines(width: width, isCancelled: isCancelled) {
+            var a = CGFloat.zero, d = CGFloat.zero, l = CGFloat.zero
+            let length = CTLineGetTypographicBounds(line, &a, &d, &l)
+            var factor = 1.0
+            if fitWidth > 0 {
+                let visible = length - CTLineGetTrailingWhitespaceWidth(line)
+                if visible > 0 { factor = fitWidth / visible }
+            }
+            self.advance = max(advance, length * factor * abs(scale.x))
+            self.ascent = max(ascent, Double(a) * factor * abs(scale.y))
+            self.descent = max(descent, Double(d) * factor * abs(scale.y))
+            self.leading = max(leading, Double(l) * factor * abs(scale.y))
+        }
+        #endif
+    }
+}
+
 extension TextAlignment {
     init(_ value: Value?) {
         let values = value?.values ?? []
@@ -485,26 +558,7 @@ extension Path {
         isCancelled: CancellationHandler
     ) -> [Path] {
         #if canImport(CoreText)
-        let attributedString = NSMutableAttributedString()
-        for text in text {
-            var string = text.string
-            if attributedString.length > 0, text.continuesLine != true {
-                string = "\n\(string)"
-            }
-            attributedString.append(NSAttributedString(
-                string: string,
-                font: text.font,
-                color: text.color,
-                linespacing: text.linespacing,
-                letterspacing: text.letterspacing,
-                wordspacing: text.wordspacing,
-                language: text.language,
-                decorations: text.decorations,
-                size: text.size,
-                offset: text.offset,
-                direction: direction
-            ))
-        }
+        let attributedString = NSAttributedString(text, direction: direction)
         return Path.text(
             attributedString,
             alignment: alignment,

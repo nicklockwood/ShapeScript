@@ -11,6 +11,32 @@
 import XCTest
 
 final class MemberTests: XCTestCase {
+    #if canImport(CoreText)
+    func testTextAndFontMetrics() throws {
+        let delegate = TestDelegate()
+        _ = try evaluate(parse("""
+        font "Helvetica"
+        define label text "Hi"
+        define spaced text "Hi "
+        define large text {
+            size 2 3
+            "Hi"
+        }
+        define lines text {
+            "Hi"
+            "i"
+        }
+        print (label.advance > 0) (spaced.advance > label.advance)
+        print (font.ascent > 0) (font.descent > 0) (font.leading >= 0)
+        print (label.ascent = font.ascent) (label.descent = font.descent)
+        print (label.lineheight = label.ascent + label.descent + label.leading)
+        print (large.advance = label.advance * 2) (large.ascent = label.ascent * 3)
+        print (lines.advance = label.advance)
+        """), delegate: delegate)
+        XCTAssertEqual(delegate.log, Array(repeating: true, count: 11))
+    }
+    #endif
+
     func testNegativeComponentIndices() throws {
         let delegate = TestDelegate()
         _ = try evaluate(parse("""

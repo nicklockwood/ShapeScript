@@ -181,7 +181,16 @@ private extension MemberProperties {
         },
     ]
 
-    static let mesh: MemberProperties = [
+    static let fontMetrics: MemberProperties = [
+        "ascent": .metric { $0.ascent },
+        "descent": .metric { $0.descent },
+        "leading": .metric { $0.leading },
+        "lineheight": .metric { $0.lineheight },
+    ]
+
+    static let textMetrics: MemberProperties = _merge(fontMetrics, ["advance": .metric { $0.advance }])
+
+    static let mesh: MemberProperties = _merge(textMetrics, [
         "name": .init(.string) { value, _ in
             guard case let .mesh(geometry) = value else { return nil }
             return .string(geometry.name ?? "")
@@ -218,7 +227,7 @@ private extension MemberProperties {
             guard case let .mesh(geometry) = value, geometry.hasMesh else { return nil }
             return .number(geometry.volume(isCancelled))
         },
-    ]
+    ])
 
     static let path: MemberProperties = [
         "fillrule": .init(Path.WindingRule.scriptType) { value, _ in
@@ -349,14 +358,14 @@ private extension MemberProperties {
         },
     ]
 
-    static let font: MemberProperties = [
+    static let font: MemberProperties = _merge(fontMetrics, [
         "name": .init(.string) { value, _ in
             guard case let .font(font) = value else { return nil }
             return .string(font)
         },
-    ]
+    ])
 
-    static let text: MemberProperties = [
+    static let text: MemberProperties = _merge(textMetrics, [
         "string": .init(.string) { value, _ in
             guard case let .text(text) = value else { return nil }
             return .string(text.string)
@@ -389,7 +398,36 @@ private extension MemberProperties {
             guard case let .text(text) = value else { return nil }
             return .list(text.decorations?.map(\.scriptCase) ?? [])
         },
-    ]
+    ])
+}
+
+private extension MemberProperty {
+    static func metric(_ get: @escaping @Sendable (TextMetrics) -> Double) -> Self {
+        .init(.number, isAvailable: { value in
+            if case let .mesh(geometry) = value {
+                if case .text = geometry.type { return true }
+                return false
+            }
+            return true
+        }) { value, isCancelled in
+            let metrics: TextMetrics
+            switch value {
+            case let .mesh(geometry):
+                guard case let .text(label) = geometry.type else { return nil }
+                metrics = TextMetrics(
+                    label.text, direction: label.direction ?? .natural, width: label.wrapWidth,
+                    along: label.along, scale: geometry.transform.scale, isCancelled: isCancelled
+                )
+            case let .text(run):
+                metrics = TextMetrics([run], isCancelled: isCancelled)
+            case let .font(font):
+                metrics = TextMetrics([TextValue(string: " ", font: font)], isCancelled: isCancelled)
+            default:
+                return nil
+            }
+            return .number(get(metrics))
+        }
+    }
 }
 
 private struct TupleMemberProperty: Sendable {
@@ -937,6 +975,10 @@ extension Value {
             case "value": return entry.value
             default: break
             }
+        }
+        // Materializing a label as a list of outlines loses its typographic metrics.
+        if MemberProperties.textMetrics[name] != nil, let metric = self[name, isCancelled] {
+            return metric
         }
         let materialized = materializedPathValue
         if let member = materialized[name, isCancelled] {

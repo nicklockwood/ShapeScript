@@ -114,6 +114,7 @@ public struct TextPath: Hashable, Sendable, Codable {
     public let text: [TextValue]
     public let along: Path?
     public let wrapWidth: Double?
+    var direction: TextDirection?
     public let detail: Int
     let paths: [Path]
 }
@@ -146,6 +147,7 @@ extension TextPath {
             text: text,
             along: along,
             wrapWidth: wrapWidth,
+            direction: direction == .natural ? nil : direction,
             detail: detail,
             paths: Path.text(
                 text, along: along, offset: offset, width: wrapWidth, alignment: alignment, direction: direction,
