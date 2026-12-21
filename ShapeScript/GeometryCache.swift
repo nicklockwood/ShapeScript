@@ -39,9 +39,10 @@ public final class GeometryCache: @unchecked Sendable {
     init(
         memoryLimit: Int = GeometryCache.defaultMemoryLimit,
         diskCache: DiskCache?,
-        diskWritePolicy: DiskWritePolicy
+        diskWritePolicy: DiskWritePolicy,
+        clearsOnMemoryPressure: Bool = true
     ) {
-        self.memoryCache = LRUCache(totalCostLimit: memoryLimit)
+        self.memoryCache = LRUCache(totalCostLimit: memoryLimit, clearsOnMemoryPressure: clearsOnMemoryPressure)
         self.diskCache = diskCache
         self.diskWritePolicy = diskWritePolicy
     }

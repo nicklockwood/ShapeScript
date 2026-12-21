@@ -24,7 +24,7 @@ final class GeometryCacheTests: XCTestCase {
 
     func testRenderDataIsEvictedWithItsMesh() throws {
         let cost = CachedMesh(.cube()).estimatedCacheCost
-        let cache = GeometryCache(memoryLimit: 2 * cost, diskCache: nil)
+        let cache = makeCache(memoryLimit: 2 * cost, diskCache: nil)
         let scene = try evaluate(parse("cube"), delegate: nil, cache: cache)
         XCTAssertTrue(scene.build())
         let cube = try XCTUnwrap(scene.children.first)
@@ -43,7 +43,7 @@ final class GeometryCacheTests: XCTestCase {
 
     func testRenderVariantsCountAgainstMemoryBudget() throws {
         let cost = CachedMesh(.cube()).estimatedCacheCost
-        let cache = GeometryCache(memoryLimit: 2 * cost, diskCache: nil)
+        let cache = makeCache(memoryLimit: 2 * cost, diskCache: nil)
         let scene = try evaluate(parse("cube"), delegate: nil, cache: cache)
         XCTAssertTrue(scene.build())
         let cube = try XCTUnwrap(scene.children.first)
@@ -113,12 +113,16 @@ final class GeometryCacheTests: XCTestCase {
     }
 
     private func makeCache(
+        memoryLimit: Int = GeometryCache.defaultMemoryLimit,
         diskCache: DiskCache?,
         diskWritePolicy: GeometryCache.DiskWritePolicy? = nil
     ) -> GeometryCache {
+        // Only the evictions triggered by the test should affect the expected cache contents.
         .init(
+            memoryLimit: memoryLimit,
             diskCache: diskCache,
-            diskWritePolicy: diskWritePolicy ?? neverStoreDiskPolicy
+            diskWritePolicy: diskWritePolicy ?? neverStoreDiskPolicy,
+            clearsOnMemoryPressure: false
         )
     }
 
