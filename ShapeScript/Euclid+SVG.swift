@@ -693,10 +693,75 @@ private final class SVGElement {
         self.line = line
     }
 
+    /// Expand a font declaration in place so later longhands override it and omitted traits reset.
+    private static func fontProperties(_ value: String) -> [String: String]? {
+        if value == "inherit" || value == "unset" {
+            return [
+                "font-family": "inherit",
+                "font-size": "inherit",
+                "font-weight": "inherit",
+                "font-style": "inherit",
+                "line-height": "inherit",
+            ]
+        }
+        var remaining = value.trimmingCharacters(in: .whitespacesAndNewlines)[...]
+        func token() -> String {
+            let word = remaining.prefix { !$0.isWhitespace && $0 != "/" }
+            remaining = remaining.dropFirst(word.count).drop(while: \.isWhitespace)
+            return word.lowercased()
+        }
+        var weight = "normal", style = "normal"
+        while !remaining.isEmpty {
+            let word = token()
+            switch word {
+            case "normal": continue
+            case "italic", "oblique": style = word
+            case "bold", "bolder", "lighter": weight = word
+            default:
+                if let number = Double(word), (1 ... 1000).contains(number) {
+                    weight = word
+                    continue
+                }
+                guard isFontLength(word) else { return nil }
+                var height = "normal"
+                if remaining.first == "/" {
+                    remaining = remaining.dropFirst().drop(while: \.isWhitespace)
+                    height = token()
+                    guard height == "normal" || isFontLength(height) else { return nil }
+                }
+                // Leave quotes, spaces and fallback families to the existing font resolver.
+                guard !remaining.isEmpty else { return nil }
+                return [
+                    "font-family": String(remaining),
+                    "font-size": word,
+                    "font-weight": weight,
+                    "font-style": style,
+                    "line-height": height,
+                ]
+            }
+        }
+        return nil
+    }
+
+    private static func isFontLength(_ value: String) -> Bool {
+        let size: Double? = if value.hasSuffix("em") {
+            Double(value.dropLast(2))
+        } else if value.hasSuffix("%") {
+            Double(value.dropLast())
+        } else {
+            try? length(value, line: 0)
+        }
+        return size.map { $0.isFinite && $0 >= 0 } ?? false
+    }
+
     func style(inheriting inherited: [String: String]) -> [String: String] {
         var style = inherited
         func set(_ key: String, _ value: String) {
-            if key == "text-decoration" {
+            if key == "font" {
+                if let properties = Self.fontProperties(value) {
+                    style.merge(properties) { _, value in value }
+                }
+            } else if key == "text-decoration" {
                 style["text-decoration-line"] = value
                 style["text-decoration-style"] = nil
             } else {
@@ -721,8 +786,10 @@ private final class SVGElement {
             "fill-rule",
             "clip-rule",
             "fill", "stroke", "color", "fill-opacity", "stroke-opacity",
+            "font",
             "font-family",
             "font-size",
+            "line-height",
             "font-weight",
             "font-style",
             "letter-spacing",
@@ -1582,11 +1649,30 @@ private extension SVGElement {
                 warn("Unknown SVG font '\(families.joined(separator: ", "))'", node)
             }
             var traits: CTFontSymbolicTraits = []
-            if style["font-weight"] == "bold" || (Double(style["font-weight"] ?? "") ?? 400) >= 600 {
+            let weight = style["font-weight"] ?? "normal"
+            if weight == "bold" || weight == "bolder" || (Double(weight) ?? 400) >= 600 {
                 traits.insert(.traitBold)
             }
             if ["italic", "oblique"].contains(style["font-style"] ?? "") { traits.insert(.traitItalic) }
             font = font.withTraits(traits, mask: [.traitBold, .traitItalic]) ?? font
+            var lineHeight = CTFontGetAscent(font) + CTFontGetDescent(font) + CTFontGetLeading(font)
+            if let height = style["line-height"], height != "normal" {
+                let resolved: Double? = if let multiplier = Double(height) {
+                    multiplier * size
+                } else if height.hasSuffix("%"), let percent = Double(height.dropLast()) {
+                    percent / 100 * size
+                } else {
+                    try? node.textLength(height, font: font)
+                }
+                if let resolved, resolved.isFinite, resolved >= 0 {
+                    lineHeight = resolved
+                    // Only unitless multipliers scale with a descendant's own font size.
+                    if Double(height) == nil { style["line-height"] = "\(resolved)px" }
+                } else {
+                    warn("Unsupported SVG line height '\(height)'", node)
+                    style["line-height"] = "normal"
+                }
+            }
             var baseline: TextGuide?
             if node.name == "textPath" {
                 guard let source = try node.textGuide(elements: elements, detail: detail, font: font, warn: warn) else {
@@ -1736,8 +1822,7 @@ private extension SVGElement {
                                 flushChunk()
                                 x = lineStart ?? position("x") ?? 0
                                 chunkStart = x
-                                let height = CTFontGetAscent(font) + CTFontGetDescent(font) + CTFontGetLeading(font)
-                                y += mode == "vertical-lr" ? -height : height
+                                y += mode == "vertical-lr" ? -lineHeight : lineHeight
                                 previousWasSpace = true
                                 continue
                             }

@@ -39,6 +39,47 @@ final class SVGImportTests: XCTestCase {
 
     #if canImport(CoreText)
 
+    func testFontShorthandMatchesLonghandsAndRespectsDeclarationOrder() throws {
+        func paths(_ style: String) throws -> [Path] {
+            try load(svg("""
+            <text font-size="10" font-weight="bold" font-style="italic">
+            <tspan style="\(style)">Hello</tspan></text>
+            """)).paths(pretransformed: true)
+        }
+        let plain = try paths("font: 20px Helvetica")
+        XCTAssertFalse(plain.isEmpty)
+        XCTAssertEqual(plain, try paths("font: normal 200% 'Helvetica', serif"))
+        XCTAssertEqual(
+            plain,
+            try paths("font-family: Helvetica; font-size: 2em; font-style: normal; font-weight: normal")
+        )
+        XCTAssertEqual(plain, try paths("font-style: italic; font: 20px Helvetica"))
+        let bold = try paths("font: 20px Helvetica; font-weight: bold")
+        XCTAssertNotEqual(plain, bold)
+        XCTAssertEqual(bold, try paths("font: 700 20px Helvetica"))
+        let both = try paths("font-size: 20px; font-family: Helvetica")
+        XCTAssertNotEqual(bold, both)
+        XCTAssertEqual(both, try paths("font: italic bold 20px 'Missing Font', Helvetica"))
+        XCTAssertEqual(both, try paths("font: 700 oblique 20px Helvetica"))
+        XCTAssertEqual(plain, try paths("font: 20px Helvetica; font: italic 10px"))
+        XCTAssertEqual(plain, try paths("font: 20px Helvetica; font: bold 10px/ serif"))
+    }
+
+    func testFontShorthandLineHeight() throws {
+        func height(_ style: String) throws -> Double {
+            try Bounds(load(svg("""
+            <text white-space="pre" style="\(style)">H
+            H</text>
+            """)).paths(pretransformed: true)).size.y
+        }
+        let single = try height("font: 10px/1 Helvetica")
+        for value in ["2", "200%", "2em", "20px"] {
+            XCTAssertEqual(try height("font: 10px / \(value) Helvetica"), single + 10, accuracy: 1e-8)
+        }
+        XCTAssertEqual(try height("font: 10px/20px Helvetica; line-height: 1"), single, accuracy: 1e-8)
+        XCTAssertEqual(try height("line-height: 2; font: 10px Helvetica"), try height("font: 10px Helvetica"))
+    }
+
     func testVerticalTextAnchorsAndOrientation() throws {
         func bounds(_ options: String, _ string: String = "HHH") throws -> Bounds {
             try Bounds(load(svg("""
