@@ -104,6 +104,66 @@ final class SVGImportTests: XCTestCase {
         XCTAssertEqual(mixed, explicit)
     }
 
+    func testInlineSizeUsesTheSameAnchorsAsExplicitLines() throws {
+        for anchor in ["start", "middle", "end"] {
+            for direction in ["ltr", "rtl"] {
+                func paths(_ options: String, _ content: String) throws -> [Path] {
+                    try load(svg("""
+                    <text x="50" y="20" font="10px/1.5 Courier" direction="\(direction)"
+                        text-anchor="\(anchor)" \(options)>\(content)</text>
+                    """)).paths(pretransformed: true)
+                }
+                let explicit = try paths(#"white-space="pre""#, "HH\nH\nHH")
+                XCTAssertFalse(explicit.isEmpty)
+                XCTAssertEqual(try paths(#"inline-size="15%""#, "HH H HH"), explicit)
+                XCTAssertEqual(try paths(#"style="inline-size: 1.5em""#, "HH\nH HH"), explicit)
+                XCTAssertEqual(try paths(#"inline-size="15" white-space="pre-wrap""#, "HH H\nHH"), explicit)
+            }
+        }
+    }
+
+    func testInlineSizeWrapsAcrossStyledSpansWithoutSplittingWords() throws {
+        func paths(_ options: String, _ content: String) throws -> [Path] {
+            try load(svg("""
+            <text style="font: 10px/18px Courier" x="20" y="15" \(options)>\(content)</text>
+            """)).paths(pretransformed: true)
+        }
+        let narrow = #"inline-size="13px""#
+        let explicit = #"white-space="pre""#
+        let styled = #"<tspan fill="red" baseline-shift="super">H</tspan>"#
+        XCTAssertEqual(try paths(narrow, "HH H\(styled)"), try paths(explicit, "HH\nH\(styled)"))
+        XCTAssertEqual(try paths(narrow, "HH\(styled)HH HH"), try paths(explicit, "HH\(styled)HH\nHH"))
+        XCTAssertEqual(try paths(narrow, "H\u{A0}HH H"), try paths(explicit, "H\u{A0}HH\nH"))
+        XCTAssertEqual(
+            try paths(narrow, #"HH <tspan x="80" y="50" dx="20">H</tspan>"#),
+            try paths(explicit, "HH\nH")
+        )
+        XCTAssertEqual(try paths(#"inline-size="0.001""#, "Hello"), try paths("", "Hello"))
+        for option in ["0", "auto"] {
+            XCTAssertEqual(try paths("inline-size=\"\(option)\"", "HH HH"), try paths("", "HH HH"))
+        }
+        for mode in ["pre", "nowrap"] {
+            XCTAssertEqual(try paths(narrow + " white-space=\"\(mode)\"", "HH HH"), try paths("", "HH HH"))
+        }
+    }
+
+    func testVerticalInlineSizeUsesViewportHeight() throws {
+        for mode in ["vertical-rl", "vertical-lr"] {
+            func paths(_ options: String, _ content: String) throws -> [Path] {
+                try load(
+                    svg("""
+                    <text x="100" y="20" font="10px/15px Courier" writing-mode="\(mode)"
+                        \(options)>\(content)</text>
+                    """, attributes: #"width="200mm" height="100mm" viewBox="0 0 200 100""#)
+                )
+                .paths(pretransformed: true)
+            }
+            let explicit = try paths(#"white-space="pre""#, "HH\nHH")
+            XCTAssertNotEqual(explicit, try paths("", "HH HH"))
+            XCTAssertEqual(try paths(#"inline-size="20%""#, "HH HH"), explicit)
+        }
+    }
+
     func testCSSWhiteSpacePreservesSpacesAndLineBreaks() throws {
         func bounds(_ content: String, _ options: String) throws -> Bounds {
             try Bounds(load(svg("""

@@ -771,6 +771,7 @@ private final class SVGElement {
         if let language = attributes["xml:lang"] ?? attributes["lang"] {
             style["lang"] = language
         }
+        style.removeValue(forKey: "inline-size")
         style.removeValue(forKey: "clip-path")
         style.removeValue(forKey: "mask")
         style.removeValue(forKey: "opacity")
@@ -790,6 +791,7 @@ private final class SVGElement {
             "font-family",
             "font-size",
             "line-height",
+            "inline-size",
             "font-weight",
             "font-style",
             "letter-spacing",
@@ -1043,7 +1045,44 @@ private enum SVGTextOrientation {
     static let sideways = NSAttributedString.Key("SVGSideways")
 }
 
+private extension NSAttributedString {
+    /// Measure styled text as a single paragraph, including words that span multiple tspans.
+    func svgLineRanges(width: Double, isCancelled: CancellationHandler) -> [NSRange] {
+        let typesetter = CTTypesetterCreateWithAttributedString(self)
+        let string = string as NSString
+        let breaks = CFStringTokenizerCreate(
+            nil, string, CFRange(location: 0, length: length), kCFStringTokenizerUnitLineBreak, nil
+        )
+        var start = 0
+        var lines = [NSRange]()
+        while start < length {
+            if isCancelled() { return [] }
+            let count = CTTypesetterSuggestLineBreak(typesetter, start, width)
+            var end = min(length, start + max(1, count))
+            // Core Text splits a word that exceeds the entire line. SVG lets it overflow.
+            if end < length, let breaks, !CFStringTokenizerGoToTokenAtIndex(breaks, end - 1).isEmpty {
+                let token = CFStringTokenizerGetCurrentTokenRange(breaks)
+                if token.location + token.length > end {
+                    end = token.location > start ? token.location : token.location + token.length
+                }
+            }
+            var visibleEnd = end
+            while visibleEnd > start, string.character(at: visibleEnd - 1) == 0x20 {
+                visibleEnd -= 1
+            }
+            if visibleEnd > start {
+                lines.append(NSRange(location: start, length: visibleEnd - start))
+            }
+            start = end
+        }
+        return lines
+    }
+}
+
 private struct SVGTextRun {
+    static let baseline = NSAttributedString.Key("SVGBaseline")
+    static let lineHeight = NSAttributedString.Key("SVGLineHeight")
+
     let text: NSAttributedString
     let line: CTLine
     let x: Double
@@ -1564,6 +1603,7 @@ private extension SVGElement {
         let text = NSMutableAttributedString(string: "")
         var previousWasSpace = true
         var lineStart: Double?
+        var inlineSize: Double?
         var x = 0.0, y = 0.0
         var chunkStart = 0.0
         var chunkFirstX = 0.0
@@ -1589,31 +1629,48 @@ private extension SVGElement {
             }
             return nil
         }
-        func flushRun(trimTrailingSpace: Bool = false) {
-            if trimTrailingSpace, !preserveSpace, text.string.hasSuffix(" ") {
-                text.deleteCharacters(in: NSRange(location: text.length - 1, length: 1))
-            }
-            guard text.length > 0 else { return }
-            let line = CTLineCreateWithAttributedString(text)
-            let advance = CTLineGetTypographicBounds(line, nil, nil, nil)
-            runs.append(SVGTextRun(
-                text: NSAttributedString(attributedString: text),
-                line: line,
-                x: x,
-                y: y + runBaseline,
-                rotation: rotation
-            ))
-            x += advance
+        func appendRun(_ string: NSAttributedString, baseline: Double) {
+            guard string.length > 0 else { return }
+            let line = CTLineCreateWithAttributedString(string)
+            runs.append(SVGTextRun(text: string, line: line, x: x, y: y + baseline, rotation: rotation))
+            x += CTLineGetTypographicBounds(line, nil, nil, nil)
+        }
+        func flushRun() {
+            appendRun(NSAttributedString(attributedString: text), baseline: runBaseline)
             text.deleteCharacters(in: NSRange(location: 0, length: text.length))
         }
         func flushChunk() {
             guard let alignment = chunkAlignment else { return }
-            flushRun(trimTrailingSpace: true)
-            chunks.append(SVGTextChunk(
-                runs: runs, start: chunkStart, firstX: chunkFirstX, advance: x - chunkStart,
-                anchor: alignment.anchor, rightToLeft: alignment.rightToLeft, guide: guide
-            ))
-            runs.removeAll()
+            func finishLine() {
+                chunks.append(SVGTextChunk(
+                    runs: runs, start: chunkStart, firstX: chunkFirstX, advance: x - chunkStart,
+                    anchor: alignment.anchor, rightToLeft: alignment.rightToLeft, guide: guide
+                ))
+                runs.removeAll()
+            }
+            if !preserveSpace, text.string.hasSuffix(" ") {
+                text.deleteCharacters(in: NSRange(location: text.length - 1, length: 1))
+            }
+            if let inlineSize, guide == nil {
+                var step = 0.0
+                for range in text.svgLineRanges(width: inlineSize, isCancelled: isCancelled) {
+                    if isCancelled() { return }
+                    x = chunkFirstX
+                    y += mode == "vertical-lr" ? -step : step
+                    step = 0
+                    text.enumerateAttribute(SVGTextRun.lineHeight, in: range) { value, _, _ in
+                        step = max(step, value as? Double ?? 0)
+                    }
+                    text.enumerateAttribute(SVGTextRun.baseline, in: range) { baseline, subrange, _ in
+                        appendRun(text.attributedSubstring(from: subrange), baseline: baseline as? Double ?? 0)
+                    }
+                    finishLine()
+                }
+                text.deleteCharacters(in: NSRange(location: 0, length: text.length))
+            } else {
+                flushRun()
+                finishLine()
+            }
             chunkAlignment = nil
         }
         func append(
@@ -1671,6 +1728,15 @@ private extension SVGElement {
                 } else {
                     warn("Unsupported SVG line height '\(height)'", node)
                     style["line-height"] = "normal"
+                }
+            }
+            if node === self, let value = style["inline-size"], value != "auto",
+               style["white-space"] != "pre", style["white-space"] != "nowrap"
+            {
+                if let width = try? node.textLength(value, font: font, vertical: vertical), width >= 0 {
+                    inlineSize = width > 0 ? width : nil
+                } else {
+                    warn("Unsupported SVG inline size '\(value)'", node)
                 }
             }
             var baseline: TextGuide?
@@ -1731,6 +1797,12 @@ private extension SVGElement {
             let baselineOffset = node.baselineOffset(style: style, font: font, warn: warn) - shift
             guard baselineOffset.isFinite
             else { throw SVGImportError(message: "Invalid SVG baseline", line: node.line) }
+            let wrapping = inlineSize != nil && guide == nil
+            if wrapping {
+                // Defer baseline changes until after line breaking so a shift never splits a word.
+                attributes[SVGTextRun.baseline] = baselineOffset
+                attributes[SVGTextRun.lineHeight] = lineHeight
+            }
             var scope = parentScope
             if let value = localStyle["textLength"] ?? node.attributes["textLength"] {
                 let width = try node.textLength(value, font: font)
@@ -1826,7 +1898,7 @@ private extension SVGElement {
                                 previousWasSpace = true
                                 continue
                             }
-                            if whitespace == nil, !preserve { continue }
+                            if whitespace == nil, !preserve, !wrapping { continue }
                             scalar = " "
                         } else if scalar == "\t" {
                             scalar = " "
@@ -1834,9 +1906,12 @@ private extension SVGElement {
                         if !preserve, scalar == " ", previousWasSpace { continue }
                         previousWasSpace = scalar == " "
                         if isCancelled() { throw CancellationError() }
-                        let absoluteX = position("x"), absoluteY = guide == nil ? position("y") : nil
-                        let dx = position("dx"), dy = position("dy")
-                        let angle = position("rotate") ?? 0
+                        // Only the initial text position applies to automatically wrapped SVG text.
+                        let positioned = !wrapping || lineStart == nil
+                        let absoluteX = positioned ? position("x") : nil
+                        let absoluteY = positioned && guide == nil ? position("y") : nil
+                        let dx = wrapping ? nil : position("dx"), dy = wrapping ? nil : position("dy")
+                        let angle = wrapping ? 0 : position("rotate") ?? 0
                         if absoluteX != nil || absoluteY != nil {
                             flushChunk()
                             if let absoluteX { x = absoluteX }
@@ -1844,8 +1919,9 @@ private extension SVGElement {
                             x += dx ?? 0
                             y += dy ?? 0
                             chunkStart = x
-                        } else if dx != nil || dy != nil || angle != 0 || rotation != 0 || runBaseline !=
-                            baselineOffset
+                        } else if !wrapping,
+                                  dx != nil || dy != nil || angle != 0 || rotation != 0 || runBaseline !=
+                                  baselineOffset
                         {
                             // Keep unpositioned text in one shaped run. Explicit character
                             // adjustments and rotations require a new glyph origin.
