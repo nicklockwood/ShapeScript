@@ -681,6 +681,21 @@ final class GeometryTests: XCTestCase {
         XCTAssertThrowsError(try evaluate(parse("text { wordspacing infinity }"), delegate: nil))
     }
 
+    func testVerticalGuideFitsGlyphsWithoutTrailingLetterSpacing() {
+        let guide = Path.line(.zero, [0, -5])
+        for direction in [TextDirection.ttb, .btt] {
+            func paths(_ spacing: Double) -> [Path] {
+                Path.text(
+                    [TextValue(string: "H", font: "Helvetica", letterspacing: spacing)],
+                    along: guide, direction: direction, isCancelled: { false }
+                )
+            }
+            let plain = paths(0)
+            XCTAssertEqual(plain.count, 1)
+            XCTAssertEqual(Bounds(paths(1)).size.y, Bounds(plain).size.y, accuracy: 1e-8)
+        }
+    }
+
     func testTextLetterspacingIsAdditiveAndCanChangeBetweenLines() throws {
         let scene = try evaluate(parse("""
         text {

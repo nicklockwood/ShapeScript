@@ -456,7 +456,7 @@ func verticalTextColumn(
     var advance = 0.0
     var paths = [Path]()
     let runs = CTLineGetGlyphRuns(line) as! [CTRun]
-    let length = CTLineGetTypographicBounds(line, nil, nil, nil)
+    let length = CTLineGetTypographicBounds(line, nil, nil, nil) - CTLineGetTrailingWhitespaceWidth(line)
     let scale = length > 0 ? (guide?.length ?? length) / length : 1
     let normal = guide?.path.plane?.normal ?? .unitZ
     guard scale.isFinite, scale > 0 else { return ([], 0) }
@@ -468,6 +468,7 @@ func verticalTextColumn(
         let offset = offset + (attributes[.euclidTextOffset] as? Vector ?? .zero)
         let count = CTRunGetGlyphCount(run)
         let decorations = TextDecoration.allCases.filter { attributes[$0.attribute] != nil }
+        let tracking = (attributes[.init(kCTTrackingAttributeName as String)] as? Double ?? 0) * scale
         for i in 0 ..< count {
             if isCancelled() { return ([], 0) }
             let range = CFRange(location: bottomToTop ? count - 1 - i : i, length: 1)
@@ -476,7 +477,9 @@ func verticalTextColumn(
             CTRunGetGlyphs(run, range, &glyph)
             CTRunGetAdvances(run, range, &step)
             let width = Double(step.height == 0 ? step.width : step.height) * scale * spacing
-            let midpoint = advance + width / 2
+            // Tracking affects the next glyph's position, but the guide follows this glyph's center.
+            let halfGlyph = (width - tracking) / 2
+            let midpoint = advance + halfGlyph
             advance += width
             guard advance.isFinite, midpoint.isFinite, offset.isFinite else { return ([], 0) }
             let transform: Transform
@@ -498,7 +501,7 @@ func verticalTextColumn(
                 CTFontGetVerticalTranslationsForGlyphs(font, &glyph, &origin, 1)
                 let path = Path(outline, windingRule: .nonZero, detail: detail, color: color)
                 let oriented = path.faceNormal.z > 0 ? path.inverted() : path
-                let position = Vector(Double(origin.width) * scale, Double(origin.height) * scale + width / 2)
+                let position = Vector(Double(origin.width) * scale, Double(origin.height) * scale + halfGlyph)
                 paths.append(oriented.scaled(by: scale).translated(by: position).transformed(by: transform))
             }
             for decoration in decorations where width > 0 {
@@ -509,8 +512,10 @@ func verticalTextColumn(
                 case .strikethrough: 0.0
                 }
                 let thickness = Double(CTFontGetUnderlineThickness(font)) * scale
-                let bar = Path.rectangle(width: thickness, height: width, color: color)
-                paths.append(bar.inverted().translated(by: [x, 0]).transformed(by: transform))
+                let height = advance < length * scale ? width : width - tracking
+                guard height > 0 else { continue }
+                let bar = Path.rectangle(width: thickness, height: height, color: color)
+                paths.append(bar.inverted().translated(by: [x, halfGlyph - height / 2]).transformed(by: transform))
             }
         }
     }
@@ -680,9 +685,7 @@ struct TextMetrics {
             var a = CGFloat.zero, d = CGFloat.zero, l = CGFloat.zero
             let length = CTLineGetTypographicBounds(line, &a, &d, &l)
             var factor = 1.0
-            if direction.isVertical, fitWidth > 0, length > 0 {
-                factor = fitWidth / length
-            } else if fitWidth > 0 {
+            if fitWidth > 0 {
                 let visible = length - CTLineGetTrailingWhitespaceWidth(line)
                 if visible > 0 { factor = fitWidth / visible }
             }
