@@ -73,7 +73,7 @@ final class Document: UIDocument, @preconcurrency DocumentProtocol, @unchecked S
 
     var sourceString: String = "" {
         didSet {
-            perform(#selector(sourceStringDidChange), on: .main, with: nil, waitUntilDone: false)
+            scheduleSourceUpdate()
         }
     }
 
@@ -122,7 +122,7 @@ final class Document: UIDocument, @preconcurrency DocumentProtocol, @unchecked S
             case let .source(url):
                 try self?.read(from: url)
             case .linkedResource:
-                Task { @MainActor [weak self] in self?.sourceStringDidChange() }
+                self?.scheduleSourceUpdate()
             }
         }
 
@@ -260,6 +260,10 @@ final class Document: UIDocument, @preconcurrency DocumentProtocol, @unchecked S
 
     @MainActor @objc private func updateViewsFromCallback() {
         updateViews()
+    }
+
+    private func scheduleSourceUpdate() {
+        perform(#selector(sourceStringDidChange), on: .main, with: nil, waitUntilDone: false)
     }
 
     @MainActor @objc private func sourceStringDidChange() {
