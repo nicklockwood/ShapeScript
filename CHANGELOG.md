@@ -1,5 +1,11 @@
 # Change Log
 
+## [1.13.4](https://github.com/nicklockwood/ShapeScript/releases/tag/1.13.4) (2026-12-24)
+
+- Fixed hulls and lofts losing the shape of zero-width profiles
+- The iOS source editor can now snap to half height and remembers its last size
+- Changes to imported files now refresh the model while you edit on iOS
+
 ## [1.13.3](https://github.com/nicklockwood/ShapeScript/releases/tag/1.13.3) (2026-12-21)
 
 - Added `decoration` property for underline, overline and strikethrough in text blocks
