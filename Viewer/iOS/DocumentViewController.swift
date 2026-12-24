@@ -68,7 +68,7 @@ protocol ExportMenuProvider {
 
 @MainActor
 final class DocumentViewController: UIViewController, DocumentViewControllerProtocol,
-    UIAdaptivePresentationControllerDelegate
+    UISheetPresentationControllerDelegate
 {
     private var rendererKind: SceneRendererKind {
         didSet {
@@ -1071,6 +1071,21 @@ final class DocumentViewController: UIViewController, DocumentViewControllerProt
         }
     }
 
+    #if os(iOS)
+    private var prefersHalfHeightEditor: Bool {
+        get { Settings.shared.value(for: #function) ?? false }
+        set { Settings.shared.set(newValue, for: #function) }
+    }
+
+    func sheetPresentationControllerDidChangeSelectedDetentIdentifier(_ sheet: UISheetPresentationController) {
+        guard let navigation = sheet.presentedViewController as? UINavigationController,
+              navigation.viewControllers.first is SourceViewController,
+              let detent = sheet.selectedDetentIdentifier
+        else { return }
+        prefersHalfHeightEditor = detent == .medium
+    }
+    #endif
+
     func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
         if presentationController.presentedViewController === consoleViewController {
             consoleViewController.preserveDetent()
@@ -1400,8 +1415,16 @@ final class DocumentViewController: UIViewController, DocumentViewControllerProt
 
     private func presentSourceViewModally(withContentsOf fileURL: URL) {
         let viewController = SourceViewController()
-        viewController.modalPresentationStyle = .pageSheet
         let navigationController = UINavigationController(rootViewController: viewController)
+        #if os(iOS)
+        navigationController.modalPresentationStyle = .pageSheet
+        if let sheet = navigationController.sheetPresentationController {
+            sheet.detents = [.medium(), .large()]
+            sheet.selectedDetentIdentifier = prefersHalfHeightEditor ? .medium : .large
+            sheet.prefersGrabberVisible = true
+            sheet.prefersScrollingExpandsWhenScrolledToEdge = false
+        }
+        #endif
         viewController.onDismiss = { [weak self, weak navigationController] in
             self?.restoreConsoleWhenDismissed(navigationController)
         }
