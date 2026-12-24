@@ -796,7 +796,12 @@ public extension Geometry {
             let path = Path.circle(segments: segments, color: material.color)
             return pretransformed ? path.transformed(by: transform) : path
         case .square:
-            let path = Path.square(color: material.color)
+            // Transform clamps zero scales. Construct the collapsed profile before
+            // applying the transform so sanitizing a thin rectangle can't erase it.
+            let minimumScale = Transform(scale: .zero).scale.x
+            let width = abs(transform.scale.x) == minimumScale ? 0.0 : 1.0
+            let height = abs(transform.scale.y) == minimumScale ? 0.0 : 1.0
+            let path = Path.rectangle(width: width, height: height, color: material.color)
             return pretransformed ? path.transformed(by: transform) : path
         case let .text(text):
             let path = Path(
@@ -2305,15 +2310,23 @@ private extension Geometry {
                     .replacing(material, with: nil)
                 break
             }
-            let base = Mesh.convexHull(of: vertices, material: material, isCancelled: isCancelled)
-            reportMeshBuild(0.25)
-            meshes += profiles.map { profile in
-                .convexHull(
-                    of: profile.path.subpaths.flatMap(\.edgeVertices),
+            var vertices = vertices
+            for profile in profiles {
+                let edges = profile.path.subpaths.flatMap(\.edgeVertices)
+                let mesh = Mesh.convexHull(
+                    of: edges,
                     material: profile.material,
                     isCancelled: isCancelled
                 )
+                if mesh.isEmpty {
+                    // A line or point has no faces but can still extend the combined hull.
+                    vertices += edges
+                } else {
+                    meshes.append(mesh)
+                }
             }
+            let base = Mesh.convexHull(of: vertices, material: material, isCancelled: isCancelled)
+            reportMeshBuild(0.25)
             if base.isEmpty, !vertices.isEmpty, let face = meshes.lazy.compactMap(\.polygons.first).first {
                 // A point or line cannot form a mesh on its own. Seed the hull of
                 // these vertices with a face already present in the input.

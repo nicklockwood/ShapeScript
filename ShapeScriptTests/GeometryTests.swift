@@ -1182,6 +1182,32 @@ final class GeometryTests: XCTestCase {
         XCTAssertEqual(scene.geometry.merged().signedVolume, 1.0 / 6, accuracy: 1e-8)
     }
 
+    func testHullAndLoftPreserveZeroWidthProfile() throws {
+        for builder in ["hull", "loft"] {
+            for divisor in [1.05, 1.06, 1.1] {
+                let width = 6.35 / 6
+                let scene = try evaluate(parse("""
+                \(builder) {
+                    square { size 0 (\(width) / \(divisor)) }
+                    translate 0 0 1.5875
+                    square { size \(width) \(width) }
+                }
+                """), delegate: nil)
+                XCTAssertTrue(scene.build { false })
+                let mesh = scene.geometry.merged()
+                let ridge = Set(mesh.polygons.flatMap(\.vertices).map(\.position).filter { abs($0.z) < 1e-8 })
+                let label = "\(builder), divisor \(divisor)"
+                XCTAssertEqual(ridge.count, 2, label)
+                let ridgeBounds = Bounds(ridge)
+                XCTAssertEqual(ridgeBounds.size.x, 0, accuracy: 1e-8, label)
+                XCTAssertEqual(ridgeBounds.size.y, width / divisor, accuracy: 1e-8, label)
+                XCTAssertEqual(mesh.bounds.size.z, 1.5875, accuracy: 1e-8, label)
+                XCTAssertGreaterThan(mesh.signedVolume, 0, label)
+                XCTAssertTrue(mesh.isWatertight, label)
+            }
+        }
+    }
+
     func testHullOfCircleAndPointProducesCone() throws {
         let scene = try evaluate(parse("""
         hull {
